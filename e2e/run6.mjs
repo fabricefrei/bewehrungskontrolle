@@ -77,7 +77,7 @@ await page.getByRole('button', { name: /Polier|Unterschreiben/ }).count();
 
 await page.getByRole('button', { name: 'Abschliessen', exact: true }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
-await page.getByRole('button', { name: /Per Mail an mich senden/ }).click();
+await page.getByRole('button', { name: /^Senden/ }).click();
 await page.waitForFunction(() => window.__shares.length === 1);
 await page.getByText(/^Gesendet \d/).waitFor();
 await noHScroll(390);

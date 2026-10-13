@@ -2,14 +2,13 @@
 // In der Durchsicht stehen in den Visum-Feldern Knöpfe zum Unterschreiben.
 
 import { useMemo } from 'react';
-import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
+import { MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
 import { extrasFuer, skizzenFuer } from '../../pdf';
 import type { PdfExtra } from '../../pdf/protokoll';
-import { betonDatumOf, dateiName, gesperrt, gespiegelt, ingUnterzeichner, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../../data/editor';
-import type { Kontrolle, Projekt, PunktStatus, Settings } from '../../data/model';
+import { bemerkungsTeile, betonDatumOf, dateiName, gesperrt, gespiegelt, ingUnterzeichner, nachgetragen, untUnterzeichner } from '../../data/editor';
+import type { Kontrolle, Projekt, Settings } from '../../data/model';
 import { fmtDatum, fmtTimestamp } from '../../lib/format';
 
-const ST_TXT: Record<PunktStatus, string> = { ok: '✓ kontrolliert', m: 'Anmerkung', nr: 'nicht relevant' };
 const ERG_TXT = { gruen: 'Stichprobenartig kontrolliert, i.O.', orange: 'Stichprobenartig kontrolliert mit Mängeln' };
 const UNT_TXT = { abwesend: 'Unternehmer nicht anwesend', verweigert: 'Unterschrift verweigert' };
 
@@ -37,9 +36,10 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
   // Skizzen vor den Bemerkungen berechnen: der Filter der Zeilen braucht sie
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const skizzen = useMemo(() => skizzenFuer(k), [k.skizzen, k.zeilen, k.punkte]);
+  // Die Checkliste selbst steht nicht im Protokoll, nur ihre Anmerkungen (mehrere mit Punkt untereinander)
   const bem = [
-    ...gespiegelt(k).map((m) => ({ id: m.id, pos: m.pos, text: m.text })),
-    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ id: z.id, pos: z.pos, text: z.text })),
+    ...gespiegelt(k).map((m) => ({ pos: m.pos, teile: bemerkungsTeile(m.zeilen) })),
+    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ pos: z.pos, teile: [{ id: z.id, text: z.text, punkt: false }] })),
   ];
   const massn = MASSNAHMEN.find((m) => m.id === k.massnahme);
   const entwurf = !gesperrt(k);
@@ -86,57 +86,23 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
           <div className="bl-2">
             <div>
               {links.map(([a, b]) => (
-                <span key={a}>
-                  <span className="bl-k">{a}:</span> {b}
-                </span>
+                <Wert key={a} k={a} v={b} />
               ))}
             </div>
             <div>
               {rechts.map(([a, b]) => (
-                <span key={a}>
-                  <span className="bl-k">{a}:</span> {b}
-                </span>
+                <Wert key={a} k={a} v={b} />
               ))}
             </div>
           </div>
           <div className="bl-2">
-            <div>
-              <span className="bl-k">Unternehmer:</span> {p?.unt || '–'}
-            </div>
-            <div>
-              <span className="bl-k">Witterung:</span> {[wx, k.temp != null ? k.temp + ' °C' : ''].filter(Boolean).join(', ') || '–'}
-            </div>
+            <Wert k="Unternehmer" v={p?.unt || '–'} />
+            <Wert k="Witterung" v={[wx, k.temp != null ? k.temp + ' °C' : ''].filter(Boolean).join(', ') || '–'} />
           </div>
           <div className="bl-2">
-            <div>
-              <span className="bl-k">Datum / Zeit:</span> {fmtDatum(k.datum)} / {zeit}
-              {nachgetragen(k) && ` (nachgetragen am ${fmtDatum(k.datumAuto)})`}
-            </div>
-            <div>
-              <span className="bl-k">Vorgesehenes Betonierdatum:</span> {beton ? fmtDatum(beton) : '–'}
-            </div>
+            <Wert k="Datum / Zeit" v={fmtDatum(k.datum) + ' / ' + zeit + (nachgetragen(k) ? ` (nachgetragen am ${fmtDatum(k.datumAuto)})` : '')} />
+            <Wert k="Vorgesehenes Betonierdatum" v={beton ? fmtDatum(beton) : '–'} />
           </div>
-        </div>
-
-        <div className="bl-stack">
-          <span className="bl-h">Checkliste Bewehrungskontrolle:</span>
-          <table className="bl-table">
-            <tbody>
-              {GRUPPEN.flatMap((g) =>
-                g.items
-                  .filter((it) => k.punkte[it.id] !== 'nr')
-                  .map((it) => {
-                    const v = k.punkte[it.id];
-                    return (
-                      <tr key={it.id}>
-                        <td>{pruefpunktLabel(g.title, it.label)}</td>
-                        <td style={{ width: '24%', fontWeight: v === 'm' ? 700 : 400 }}>{v ? ST_TXT[v] : 'nicht geprüft'}</td>
-                      </tr>
-                    );
-                  }),
-              )}
-            </tbody>
-          </table>
         </div>
 
         {bem.length > 0 && (
@@ -153,9 +119,13 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
                 {bem.map((r, i) => (
                   <tr key={i}>
                     <td>{r.pos}</td>
-                    <td style={{ whiteSpace: 'pre-wrap' }}>
-                      {r.text}
-                      {skizzen[r.id] && <img className="bl-skizze" src={skizzen[r.id]} alt={'Skizze ' + r.pos} />}
+                    <td>
+                      {r.teile.map((t, j) => (
+                        <div key={j} className={'bl-teil' + (t.punkt ? ' punkt' : '')}>
+                          {t.text && <span style={{ whiteSpace: 'pre-wrap' }}>{t.text}</span>}
+                          {skizzen[t.id] && <img className="bl-skizze" src={skizzen[t.id]} alt={'Skizze ' + r.pos} />}
+                        </div>
+                      ))}
                     </td>
                   </tr>
                 ))}
@@ -164,7 +134,7 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
           </div>
         )}
 
-        {extras.filter((e) => !e.anhang).map(zeigeExtra)}
+        {extras.map(zeigeExtra)}
 
         <div className="bl-fuss-bereich">
         <div className="bl-erg">
@@ -265,16 +235,15 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
           <span>{k.bk}</span>
         </div>
       </article>
-      {/* Fotos werden wie im PDF auf Folgeseiten angehängt */}
-      {extras.some((e) => e.anhang) && (
-        <article className="blatt bl-folgeseite" aria-label="Anhang">
-          {extras.filter((e) => e.anhang).map(zeigeExtra)}
-          <div className="bl-fuss">
-            <span>{dateiName(k, p)}</span>
-            <span>{k.bk} · Anhang</span>
-          </div>
-        </article>
-      )}
     </div>
+  );
+}
+
+/** «Schlüssel: Wert» in einer Zeile, wie im PDF */
+function Wert({ k, v }: { k: string; v: string }) {
+  return (
+    <span>
+      <span className="bl-k">{k}:</span> {v}
+    </span>
   );
 }

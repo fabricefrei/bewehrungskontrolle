@@ -28,7 +28,7 @@ const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole
 await fc.setFiles(HERE + 'seed2.json');
 await page.getByText('Importiert').waitFor();
 const sec = await page.locator('section h3').allInnerTexts();
-expect(sec.join('|') === 'Profil|Firma|Versand|Sicherung|Darstellung', 'Einstellungen: ' + sec.join('|'));
+expect(sec.join('|') === 'Profil|Firma|Versand|Sicherung|Speicher (Fotos)|Darstellung', 'Einstellungen: ' + sec.join('|'));
 expect((await page.getByText('Protokoll-Editor').count()) === 0, 'Layout-Wahl noch vorhanden');
 await page.screenshot({ path: out + '/app/50-einstellungen.png' });
 step('Einstellungen wie Prototyp: ' + sec.join(', ') + '; keine Layout-Wahl');
@@ -61,21 +61,15 @@ expect((await page.getByRole('heading', { name: /Hinweistext|Visum|Ablage/ }).co
 expect(await page.locator('[data-block="projekt"] .block-summary').isVisible(), 'Projektdaten nicht zugeklappt');
 expect(await page.locator('[data-block="bem"] .block-summary').isVisible(), 'Bemerkungen nicht zugeklappt');
 expect(!(await page.locator('[data-block="zeit"] .block-summary').isVisible()), 'Datum/Zeit zugeklappt');
-expect((await page.locator('.drag-handle').count()) === 5, 'Ziehgriffe fehlen');
+expect((await page.locator('.drag-handle').count()) === 0, 'Ziehgriffe vorhanden');
 expect((await page.getByText('Pendenz').count()) === 0, 'Pendenzen vorhanden');
-step('Editor: 5 Blöcke, Projektdaten und Bemerkungen zu, Datum/Zeit offen, Ziehgriffe, ohne Hinweis/Visum/Ablage und Pendenzen');
+step('Editor: 5 Blöcke, Projektdaten und Bemerkungen zu, Datum/Zeit offen, ohne Ziehgriffe, Hinweis/Visum/Ablage und Pendenzen');
 
-// Klick auf Kopfleiste klappt; Ziehen sortiert
+// Klick auf Kopfleiste klappt
 await page.locator('[data-block="erg"] .block-title').click();
 expect(await page.locator('[data-block="erg"] .block-summary').isVisible(), 'Kopfleiste klappt nicht zu');
 await page.locator('[data-block="erg"] .block-title').click();
-const h = await page.locator('[data-block="bem"] .drag-handle').boundingBox();
-const t = await page.locator('[data-block="zeit"]').boundingBox();
-await page.mouse.move(h.x + 20, h.y + 20); await page.mouse.down();
-for (let i = 1; i <= 10; i++) await page.mouse.move(h.x + 20, h.y + 20 + ((t.y + 10) - (h.y + 20)) * i / 10);
-await page.mouse.up();
-expect((await order()).join() === 'projekt,bem,zeit,check,erg', 'Ziehen: ' + (await order()));
-step('Tipp auf Kopfleiste klappt; Ziehen am Griff verschiebt «Kontrollbemerkungen» vor «Datum / Zeit»');
+step('Tipp auf Kopfleiste klappt auf und zu');
 
 // Temperatur ±
 await page.getByRole('button', { name: 'Wärmer' }).click();
@@ -113,7 +107,7 @@ await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
 await page.getByRole('button', { name: 'Zur Unterschrift' }).click();
 await page.locator('.blatt').waitFor();
 expect((await page.locator('header .btn-ghost').count()) === 0, 'Durchsicht hat Zurück-Knopf');
-expect((await page.locator('.ed-foot').innerText()).includes('_Haus8_Decke1OG.pdf'), 'Dateiname fehlt in Fusszeile');
+expect((await page.locator('.ed-foot').innerText()).includes('_Haus 8_Decke 1.OG.pdf'), 'Dateiname fehlt in Fusszeile');
 expect((await page.locator('.blatt img.bl-skizze').count()) === 1, 'Skizze fehlt im Blatt');
 step('Durchsicht ohne Zurück-Knopf, Dateiname in der Fusszeile, Skizze im Blatt');
 
@@ -160,7 +154,7 @@ await page.waitForFunction(() => document.querySelector('.topbar-title')?.textCo
 expect((await page.locator('.blatt').count()) === 0, 'Abschluss-Screen zeigt Blatt');
 await page.screenshot({ path: out + '/app/51-abschliessen.png' });
 step('Nach dem Abschliessen: Screen «Abschliessen und senden» ohne Blatt');
-await page.getByRole('button', { name: /Per Mail an mich senden/ }).click();
+await page.getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/^Gesendet \d/).waitFor();
 const sh = await page.evaluate(() => window.__shares.at(-1));
 expect(!sh.text.includes('Pendenz'), 'Mailtext mit Pendenzen');

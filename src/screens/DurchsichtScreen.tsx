@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../data/db';
 import { unterschrieben, visaAnzahl } from '../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtTimestamp } from '../lib/format';
 import { dateiName } from '../data/editor';
 import { bkBasis, neueRevision, revOf } from '../data/db';
-import { mailBetreff, mailText, sendeProtokoll } from '../lib/versand';
-import { shareOrDownload } from '../lib/share';
+import { sendeProtokoll, type Auswahl } from '../lib/versand';
+import { behaltenSetzen, fotoFrist, fotoStand, fotosVon, komprimieren, mailGrenze, mb } from '../lib/fotos';
 import { protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
@@ -101,7 +102,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             <span className="muted nur-gross foot-datei" style={{ flex: 1, minWidth: 0, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {dateiName(k, projekt)}
             </span>
-            <button className="btn btn-primary" onClick={() => navigate({ name: 'projekt', id: k.projektId })} style={{ height: 56, padding: '0 20px', fontSize: 18 }}>
+            <button className="btn btn-primary" onClick={() => goBack({ name: 'projekt', id: k.projektId })} style={{ height: 56, padding: '0 20px', fontSize: 18 }}>
               Zum Projekt
             </button>
           </>
@@ -168,10 +169,56 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
   );
 }
 
-/** Abgeschlossen: senden, speichern, ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp. */
+/**
+ * Abgeschlossen: senden (Teilen-Menü) oder später senden (in der App ablegen), ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
+ * Mit Häkchen wählbar: Protokoll (PDF) und Fotos (ZIP). Im Normalfall geht nur das Protokoll.
+ */
 function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const fotos = useLiveQuery(() => fotosVon(k), [k.id, k.fotoGruppe]) ?? [];
+  const [mitPdf, setMitPdf] = useState(true);
+  const [mitFotos, setMitFotos] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [pdfGroesse, setPdfGroesse] = useState<number | null>(null);
+  const [komprimiert, setKomprimiert] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let weg = false;
+    protokollPdf(k, projekt, settings)
+      .then((f) => !weg && setPdfGroesse(f.size))
+      .catch(() => {});
+    return () => {
+      weg = true;
+    };
+  }, [k, projekt, settings]);
+  // Grösse der komprimierten Fotos erst ausrechnen, wenn sie gebraucht wird
+  const fehlend = mitFotos && !original ? fotos.filter((f) => komprimiert[f.id] == null) : [];
+  const fehlendKey = fehlend.map((f) => f.id).join();
+  useEffect(() => {
+    if (!fehlendKey) return;
+    let weg = false;
+    (async () => {
+      for (const f of fotos) {
+        if (weg || komprimiert[f.id] != null) continue;
+        const g = await komprimieren(f.blob).then((b) => b.size, () => f.groesse);
+        if (!weg) setKomprimiert((x) => ({ ...x, [f.id]: g }));
+      }
+    })();
+    return () => {
+      weg = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fehlendKey]);
+
+  const fotoGroesse = fotos.reduce((n, f) => n + (original ? f.groesse : (komprimiert[f.id] ?? 0)), 0);
+  const rechnet = (mitPdf && pdfGroesse == null) || fehlend.length > 0;
+  const total = (mitPdf ? (pdfGroesse ?? 0) : 0) + (mitFotos ? fotoGroesse : 0);
+  const grenze = mailGrenze(settings);
+  const zuGross = total > grenze * 1_000_000;
+  const auswahl: Auswahl = { pdf: mitPdf, fotos: mitFotos ? fotos : [], original };
+  const leer = !mitPdf && !(mitFotos && fotos.length);
+
   const run = (fn: () => Promise<unknown>) => async () => {
     if (busy) return;
     setBusy(true);
@@ -183,15 +230,17 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
       setBusy(false);
     }
   };
-  const senden = run(() => sendeProtokoll(k, projekt, settings, toast));
-  const speichern = run(async () => {
-    if ((await shareOrDownload(await protokollPdf(k, projekt, settings), dateiName(k, projekt), { nurDownload: true })) === 'downloaded') toast('PDF gespeichert');
-  });
+  const senden = run(() => sendeProtokoll(k, projekt, settings, toast, auswahl));
   const korrigieren = run(async () => {
     const rev = await neueRevision(k);
     toast('«' + rev.bk + '» angelegt. Das Original bleibt unverändert.');
     navigate({ name: 'kontrolle', id: rev.id });
   });
+  // Auf der Baustelle ohne Zeit oder Netz: das Protokoll bleibt mit den Fotos in der App und wird später gesendet
+  const spaeter = () => {
+    toast('Abgelegt unter «Zu senden». Später senden, z.B. im Büro.');
+    goBack({ name: 'projekt', id: k.projektId });
+  };
 
   return (
     <section className="versand" aria-label="Abschluss und Versand">
@@ -201,53 +250,99 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <span style={{ fontSize: 22, fontWeight: 500 }}>
             {k.bk} · abgeschlossen {fmtTimestamp(k.closedAt)} · schreibgeschützt
           </span>
-          <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>{dateiName(k, projekt)}</span>
+          <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>
+            {dateiName(k, projekt)}
+          </span>
         </div>
       </div>
-      {k.sentAt ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="sent-bar">
-            <i className="ph ph-check-circle" style={{ fontSize: 26 }} aria-hidden />
-            Gesendet {fmtTimestamp(k.sentAt)}
-            {settings.email ? ' an ' + settings.email : ''}
-          </div>
-          <div className="mail-preview">
-            <span className="muted">Betreff</span>
-            <span style={{ fontWeight: 500 }}>{mailBetreff(k, projekt)}</span>
-            <span className="muted">Text</span>
-            <span style={{ whiteSpace: 'pre-line' }}>{mailText(k, projekt)}</span>
-          </div>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="versand-grid">
-            <button className="btn btn-primary versand-btn" disabled={busy} onClick={senden}>
-              <span className="versand-btn-title">
-                <i className="ph ph-paper-plane-tilt" aria-hidden />
-                Per Mail an mich senden
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 400 }}>{settings.email ? 'an ' + settings.email : 'Teilen-Menü öffnen'}</span>
-            </button>
-            <button className="btn btn-secondary versand-btn" disabled={busy} onClick={speichern}>
-              <span className="versand-btn-title">
-                <i className="ph ph-download-simple" aria-hidden />
-                PDF speichern
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 400 }}>In «Downloads» bzw. «Eigene Dateien»</span>
-            </button>
-          </div>
-          <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
-            Öffnet das Teilen-Menü von Android. Dort dich selbst als Direktziel oder die Mail-App wählen. Ohne Netz bleibt die Mail im Postausgang und wird später gesendet.
-            {!settings.email && ' Tipp: Eigene Adresse unter Einstellungen → «Mail an mich einrichten» eintragen.'}
-          </p>
+      {k.sentAt && (
+        <div className="sent-bar">
+          <i className="ph ph-check-circle" style={{ fontSize: 26 }} aria-hidden />
+          Gesendet {fmtTimestamp(k.sentAt)}
+          {settings.email ? ' an ' + settings.email : ''}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--color-divider)' }}>
-        {k.sentAt && (
-          <button className="btn btn-secondary btn-48" disabled={busy} onClick={senden}>
-            Erneut senden
-          </button>
+
+      <div className="auswahl" role="group" aria-label="Was mitgeht">
+        <label className="auswahl-zeile">
+          <input type="checkbox" checked={mitPdf} onChange={(e) => setMitPdf(e.target.checked)} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ fontSize: 18, fontWeight: 500 }}>Protokoll (PDF)</span>
+          </span>
+          <span className="muted">{pdfGroesse == null ? '…' : mb(pdfGroesse)}</span>
+        </label>
+        {fotos.length > 0 && (
+          <>
+            <label className="auswahl-zeile">
+              <input type="checkbox" checked={mitFotos} onChange={(e) => setMitFotos(e.target.checked)} />
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: 18, fontWeight: 500 }}>Fotos (ZIP)</span>
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {fotoStand(fotos, fotoFrist(settings), !!k.fotosBehalten)}
+                </span>
+              </span>
+              <span className="muted">{mitFotos && !original && fehlend.length ? '…' : mb(original || !mitFotos ? fotos.reduce((n, f) => n + f.groesse, 0) : fotoGroesse)}</span>
+            </label>
+            {mitFotos && (
+              <div className="seg3 auswahl-qualitaet" role="group" aria-label="Grösse der Fotos">
+                <button aria-pressed={!original} onClick={() => setOriginal(false)}>
+                  Komprimiert (2000 px)
+                </button>
+                <button aria-pressed={original} onClick={() => setOriginal(true)}>
+                  Originalgrösse
+                </button>
+              </div>
+            )}
+            <label className="auswahl-zeile auswahl-unter">
+              <input type="checkbox" checked={!!k.fotosBehalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span>Fotos nicht löschen</span>
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {fotoFrist(settings) ? 'Sonst werden sie ' + fotoFrist(settings) + ' Tage nach dem Senden gelöscht (Einstellungen → Speicher).' : 'In den Einstellungen ist «nie löschen» gewählt.'}
+                </span>
+              </span>
+            </label>
+          </>
         )}
+        <div className="auswahl-total">
+          <span>Auswahl</span>
+          <strong>{rechnet ? 'wird berechnet …' : mb(total)}</strong>
+        </div>
+        {zuGross && !rechnet && (
+          <div className="auswahl-warnung" role="alert">
+            <i className="ph ph-warning" style={{ fontSize: 20 }} aria-hidden />
+            <span>
+              Könnte für eine Mail zu gross sein (über {grenze} MB). {mitFotos && !original ? 'Weniger Fotos wählen oder über OneDrive teilen.' : mitFotos ? '«Komprimiert» wählen oder über OneDrive teilen.' : ''}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="versand-grid">
+          <button className="btn btn-primary versand-btn" disabled={busy || leer} onClick={senden}>
+            <span className="versand-btn-title">
+              <i className="ph ph-paper-plane-tilt" aria-hidden />
+              {k.sentAt ? 'Erneut senden' : 'Senden'}
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 400 }}>Teilen-Menü: Outlook, OneDrive, Mail …</span>
+          </button>
+          {!k.sentAt && (
+            <button className="btn btn-secondary versand-btn" disabled={busy} onClick={spaeter}>
+              <span className="versand-btn-title">
+                <i className="ph ph-clock" aria-hidden />
+                Später senden
+              </span>
+              <span style={{ fontSize: 15, fontWeight: 400 }}>In der App ablegen, mit den Fotos</span>
+            </button>
+          )}
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
+          «Senden» öffnet das Teilen-Menü des Geräts. Dort z.B. Outlook, OneDrive oder dich selbst als Direktziel wählen. «Später senden» behält das Protokoll in der App; es steht dann auf der
+          Startseite unter «Zu senden».
+        </p>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--color-divider)' }}>
         <button className="btn btn-ghost btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
           PDF ansehen
         </button>

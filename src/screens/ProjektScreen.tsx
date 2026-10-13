@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSettings, nextBk, startWerte, uid } from '../data/db';
+import { db, fotoGruppe, getSettings, nextBk, startWerte, uid } from '../data/db';
+import { fotoFrist, fotoStand } from '../lib/fotos';
 import { sendeProtokoll } from '../lib/versand';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
@@ -10,6 +11,7 @@ import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { KontrolleDialog } from './KontrolleDialog';
 import { ObjektEditor } from './ObjektEditor';
+import { Eingabe } from '../ui/Eingabe';
 
 export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; settingsOpen: boolean }) {
   const toast = useToast();
@@ -34,6 +36,17 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
     toast(k.status === 'abgeschlossen' ? 'Protokoll gelöscht' : 'Entwurf gelöscht', () => db.kontrollen.put(k));
   };
   const settings = useLiveQuery(() => getSettings(), []);
+  // Fotos pro Kontrolle (Revisionen teilen sich die Fotos), z.B. «12 Fotos · werden am 15.11. gelöscht»
+  const fotos = useLiveQuery(() => db.fotos.toArray(), []) ?? [];
+  const fotoText = (k: Kontrolle) => {
+    const g = fotoGruppe(k);
+    const behalten = kontrollen.some((x) => fotoGruppe(x) === g && x.fotosBehalten);
+    return fotoStand(
+      fotos.filter((f) => f.gruppe === g),
+      fotoFrist(settings ?? {}),
+      behalten,
+    );
+  };
   const senden = async (k: Kontrolle) => settings && (await sendeProtokoll(k, projekt, settings, toast));
   // Neue Kontrolle mit Objekt, Bauteil, Plan und Block-Anordnung einer früheren, als vorbereiteter Entwurf
   const alsBasis = async (k: Kontrolle) => {
@@ -88,19 +101,19 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '14px 16px' }}>
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label htmlFor="pj-name">Projektname</label>
-                <input id="pj-name" className="input big" value={projekt.name} onChange={(e) => upd({ name: e.target.value })} />
+                <Eingabe id="pj-name" className="input big" value={projekt.name} onWert={(v) => upd({ name: v })} />
               </div>
               <div className="field">
                 <label htmlFor="pj-unt">Unternehmer</label>
-                <input id="pj-unt" className="input big" value={projekt.unt} placeholder="z.B. Muster Bau AG" onChange={(e) => upd({ unt: e.target.value })} />
+                <Eingabe id="pj-unt" className="input big" value={projekt.unt} placeholder="z.B. Muster Bau AG" onWert={(v) => upd({ unt: v })} />
               </div>
               <div className="field">
                 <label htmlFor="pj-nr">Projektnummer</label>
-                <input id="pj-nr" className="input big" value={projekt.nr} onChange={(e) => upd({ nr: e.target.value })} />
+                <Eingabe id="pj-nr" className="input big" value={projekt.nr} onWert={(v) => upd({ nr: v })} />
               </div>
               <div className="field">
                 <label htmlFor="pj-kurz">Projektkürzel · für Dateinamen</label>
-                <input id="pj-kurz" className="input big" value={projekt.kurz} placeholder="z.B. SDC3" onChange={(e) => upd({ kurz: e.target.value })} />
+                <Eingabe id="pj-kurz" className="input big" value={projekt.kurz} placeholder="z.B. SDC3" onWert={(v) => upd({ kurz: v })} />
               </div>
             </div>
             <div className="hr" />
@@ -153,6 +166,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   </span>
                   <span style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.25 }}>{[k.objekt, k.bauteil || 'Bauteil offen'].filter(Boolean).join(' · ')}</span>
                   <span className="muted small">{prep ? 'Datum und Zeit werden beim Start gesetzt' : `${checked} von ${TOTAL_PUNKTE} Punkten geprüft`}</span>
+                  {fotoText(k) && <span className="muted small">{fotoText(k)}</span>}
                 </button>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button className="btn btn-primary" style={{ height: 48, padding: '0 20px', fontSize: 16 }} onClick={() => open(k)}>
@@ -213,12 +227,13 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                       </span>
                     ) : (
                       <span className="pill pill-warn" style={{ fontSize: 14 }}>
-                        nicht gesendet
+                        zu senden
                       </span>
                     )}
                     </>
                     )}
                   </div>
+                  {k.status === 'abgeschlossen' && fotoText(k) && <span className="muted small">{fotoText(k)}</span>}
                 </button>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>

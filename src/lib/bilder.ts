@@ -1,4 +1,4 @@
-// Bilder verkleinern, bevor sie gespeichert werden: Fotos als JPEG, Logos als PNG (Transparenz).
+// Bilder verkleinern: Foto-Vorschauen und komprimierte Fotos als JPEG, Logos als PNG (Transparenz).
 
 async function laden(file: Blob): Promise<CanvasImageSource & { width: number; height: number }> {
   try {
@@ -16,7 +16,7 @@ async function laden(file: Blob): Promise<CanvasImageSource & { width: number; h
   }
 }
 
-export async function verkleinern(file: Blob, maxW: number, maxH: number, typ: 'image/jpeg' | 'image/png', qualitaet = 0.8): Promise<string> {
+async function zeichnen(file: Blob, maxW: number, maxH: number, typ: 'image/jpeg' | 'image/png'): Promise<HTMLCanvasElement> {
   const img = await laden(file);
   const s = Math.min(1, maxW / img.width, maxH / img.height);
   const c = document.createElement('canvas');
@@ -29,11 +29,17 @@ export async function verkleinern(file: Blob, maxW: number, maxH: number, typ: '
   }
   ctx.drawImage(img, 0, 0, c.width, c.height);
   if ('close' in img && typeof img.close === 'function') img.close();
-  return c.toDataURL(typ, qualitaet);
+  return c;
 }
 
-/** Foto für das Protokoll: längste Seite 1600 px, JPEG */
-export const fotoVerkleinern = (f: Blob) => verkleinern(f, 1600, 1600, 'image/jpeg', 0.8);
+export async function verkleinern(file: Blob, maxW: number, maxH: number, typ: 'image/jpeg' | 'image/png', qualitaet = 0.8): Promise<string> {
+  return (await zeichnen(file, maxW, maxH, typ)).toDataURL(typ, qualitaet);
+}
+
+export async function verkleinernBlob(file: Blob, maxW: number, maxH: number, typ: 'image/jpeg' | 'image/png', qualitaet = 0.8): Promise<Blob> {
+  const c = await zeichnen(file, maxW, maxH, typ);
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht umgewandelt werden'))), typ, qualitaet));
+}
 /** Firmenlogo: höchstens 800 × 300 px, PNG */
 export const logoVerkleinern = (f: Blob) => verkleinern(f, 800, 300, 'image/png');
 

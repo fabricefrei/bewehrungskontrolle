@@ -1,17 +1,20 @@
 // Teilen über das Android-Teilen-Menü (Web Share API mit Dateien).
 // Nur so lässt sich ein PDF als Anhang an eine Mail-App übergeben – mailto: kann keine Anhänge.
-// Fallback (z.B. am PC): Datei herunterladen.
+// Fallback (z.B. am PC): Dateien herunterladen.
 
-export async function shareOrDownload(file: File, title?: string, o: { text?: string; nurDownload?: boolean } = {}): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (!o.nurDownload && nav.share && nav.canShare?.({ files: [file] })) {
-    try {
-      await nav.share({ files: [file], title: title ?? file.name, ...(o.text ? { text: o.text } : {}) });
-      return 'shared';
-    } catch (e) {
-      if ((e as DOMException).name === 'AbortError') return 'cancelled';
-    }
+type Nav = Navigator & { canShare?: (d: ShareData) => boolean };
+
+/** Lassen sich diese Dateien teilen? (Chrome auf Android teilt z.B. keine ZIP-Dateien) */
+export function kannTeilen(files: File[]): boolean {
+  const nav = navigator as Nav;
+  try {
+    return !!nav.share && !!nav.canShare?.({ files });
+  } catch {
+    return false;
   }
+}
+
+export function herunterladen(file: File) {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
@@ -19,7 +22,24 @@ export async function shareOrDownload(file: File, title?: string, o: { text?: st
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export async function shareOrDownload(file: File | File[], title?: string, o: { text?: string; nurDownload?: boolean } = {}): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const files = Array.isArray(file) ? file : [file];
+  if (!o.nurDownload && kannTeilen(files)) {
+    try {
+      await navigator.share({ files, title: title ?? files[0].name, ...(o.text ? { text: o.text } : {}) });
+      return 'shared';
+    } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return 'cancelled';
+    }
+  }
+  for (const [i, f] of files.entries()) {
+    // Mehrere Downloads kurz nacheinander: sonst blockiert der Browser die weiteren
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    herunterladen(f);
+  }
   return 'downloaded';
 }
 

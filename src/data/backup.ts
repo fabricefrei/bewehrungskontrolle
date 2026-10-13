@@ -1,4 +1,5 @@
-import { db } from './db';
+import { db, fotosAusBausteinen } from './db';
+import type { FotoDatei } from './model';
 import type { Kontrolle, Projekt, Settings } from './model';
 
 // Sicherung aller Daten als JSON-Datei. Wichtig, weil die Daten nur auf dem Tablet liegen.
@@ -38,9 +39,18 @@ export async function exportProjekt(p: Projekt): Promise<File> {
 export async function importFile(file: File): Promise<{ projekte: number; kontrollen: number }> {
   const data = JSON.parse(await file.text()) as BackupFile;
   if (data.app !== 'baukontrolle') throw new Error('Keine Sicherungsdatei dieser App');
-  await db.transaction('rw', db.projekte, db.kontrollen, db.settings, async () => {
+  // Ältere Sicherungen enthalten Fotos noch in «Fotos»-Bausteinen: als eigene Fotos übernehmen
+  const fotos: FotoDatei[] = [];
+  const kontrollen = (data.kontrollen ?? []).map((k) => {
+    const m = fotosAusBausteinen(k);
+    if (!m) return k;
+    fotos.push(...m.fotos);
+    return m.k;
+  });
+  await db.transaction('rw', [db.projekte, db.kontrollen, db.settings, db.fotos], async () => {
     if (data.projekte?.length) await db.projekte.bulkPut(data.projekte);
-    if (data.kontrollen?.length) await db.kontrollen.bulkPut(data.kontrollen);
+    if (kontrollen.length) await db.kontrollen.bulkPut(kontrollen);
+    if (fotos.length) await db.fotos.bulkPut(fotos);
     if (data.settings) await db.settings.put(data.settings);
     else if (data.maengel) {
       // Häufige Mängel aus einem Projekt-Export ergänzen, ohne eigene zu verlieren

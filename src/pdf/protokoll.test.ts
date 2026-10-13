@@ -55,9 +55,10 @@ describe('PDF', () => {
     const doc = await PDFDocument.load(await erzeugePdf(lang, p, firma));
     expect(doc.getPageCount()).toBeGreaterThan(2);
   });
-  it('hängt Fotos auf einer Folgeseite an, auch wenn auf Seite 1 noch Platz wäre', async () => {
+  it('mehrere Anmerkungen mit Skizze und angefügter Freitext bleiben auf einer Seite (keine Fotos, keine Checkliste)', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-    const mit = await PDFDocument.load(await erzeugePdf(k, p, firma, [{ titel: 'Fotos', bilder: [{ src: png, text: 'Feld C' }], anhang: true }], { u3: png }));
-    expect(mit.getPageCount()).toBe(2);
+    const mehr = { ...k, punkte: { ...k.punkte, u1: 'm' as const }, anmerkungen: { u1: [{ id: 'a1', text: 'Zulagen ergänzen' }, { id: 'a2', text: 'Eckzulagen' }] } };
+    const mit = await PDFDocument.load(await erzeugePdf(mehr, p, firma, [{ titel: 'Freitext', text: 'Zusatz', bilder: [] }], { a2: png }));
+    expect(mit.getPageCount()).toBe(1);
   });
 });

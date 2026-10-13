@@ -8,7 +8,7 @@ export function firmaFuer(k: Kontrolle, s: Settings): PdfFirma {
   return k.abschluss ?? { firma: s.firma, adresse: s.adresse, hinweis: s.hinweis, logo: s.logo };
 }
 
-/** Eingefügte Bausteine (sichtbar und mit Inhalt), in der Reihenfolge des Editors, als Text und Bilder */
+/** Angefügte Bausteine (sichtbar und mit Inhalt), in der Reihenfolge des Editors, als Text und Bilder. Fotos gehören nicht ins Protokoll. */
 export function extrasFuer(k: Kontrolle): PdfExtra[] {
   const out: PdfExtra[] = [];
   for (const b of bloeckeOf(k)) {
@@ -18,20 +18,20 @@ export function extrasFuer(k: Kontrolle): PdfExtra[] {
     out.push({
       titel: b.titel,
       text: b.typ === 'freitext' ? x?.text : undefined,
-      bilder: [...(skizze ? [{ src: skizze, rahmen: true }] : []), ...(b.typ === 'fotos' ? (x?.fotos ?? []).map((f) => ({ src: f.img, text: f.text })) : [])],
-      anhang: b.typ === 'fotos',
+      bilder: skizze ? [{ src: skizze, rahmen: true }] : [],
     });
   }
   return out;
 }
 
-/** Skizzen zu Anmerkungen (nach Prüfpunkt) und Bemerkungszeilen (nach Zeilen-ID) als Bilder */
+/** Skizzen zu Anmerkungen und Bemerkungszeilen (nach Zeilen-ID) als Bilder */
 export function skizzenFuer(k: Kontrolle): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of gespiegelt(k)) {
-    const png = zeichnungPng(m.zeichnung);
-    if (png) out[m.id] = png;
-  }
+  for (const m of gespiegelt(k))
+    for (const z of m.zeilen) {
+      const png = zeichnungPng(z.zeichnung);
+      if (png) out[z.id] = png;
+    }
   for (const z of k.zeilen) {
     const png = zeichnungPng(z.zeichnung);
     if (png) out[z.id] = png;

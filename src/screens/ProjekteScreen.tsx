@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../data/db';
 import { exportProjekt, importFile } from '../data/backup';
 import type { Kontrolle, Projekt } from '../data/model';
-import { fmtDatum } from '../lib/format';
+import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
@@ -63,8 +63,31 @@ export function ProjekteScreen() {
     }
   };
 
+  // Abgeschlossen, aber noch nicht gesendet (z.B. auf der Baustelle «Später senden» gewählt)
+  const zuSenden = kontrollen.filter((k) => k.status === 'abgeschlossen' && !k.sentAt).sort((a, b) => (a.closedAt ?? 0) - (b.closedAt ?? 0));
+
   return (
     <div className="content">
+      {zuSenden.length > 0 && !mode && (
+        <section aria-label="Zu senden" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="section-head">
+            <h3>Zu senden</h3>
+            <span className="muted small">{zuSenden.length}</span>
+          </div>
+          {zuSenden.map((k) => (
+            <button key={k.id} className="list-item zu-senden" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {[projekte.find((p) => p.id === k.projektId)?.name, k.bk, 'abgeschlossen ' + fmtTimestamp(k.closedAt)].filter(Boolean).join(' · ')}
+                </span>
+                <span style={{ fontSize: 19, fontWeight: 500 }}>{[k.objekt, k.bauteil].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="pill pill-warn">Senden</span>
+              <i className="ph ph-caret-right muted" style={{ fontSize: 22 }} aria-hidden />
+            </button>
+          ))}
+        </section>
+      )}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -193,7 +216,7 @@ function ProjektKarte(props: {
               {drafts.length} {drafts.length === 1 ? 'Entwurf' : 'Entwürfe'}
             </span>
           )}
-          {unsent > 0 && <span className="pill pill-warn">{unsent} nicht gesendet</span>}
+          {unsent > 0 && <span className="pill pill-warn">{unsent} zu senden</span>}
         </span>
       </button>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

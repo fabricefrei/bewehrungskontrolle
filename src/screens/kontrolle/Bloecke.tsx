@@ -3,15 +3,13 @@
 
 import { useId, useState } from 'react';
 import { GRUPPEN, MASSNAHMEN, WETTER } from '../../data/catalog';
-import { betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag } from '../../data/editor';
+import { anmerkungenOf, betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, zeileVoll } from '../../data/editor';
 import { uid } from '../../data/db';
-import type { Baustein, BemerkungsZeile, Ergebnis, Foto, Kontrolle, Massnahme, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
-import { bilderWaehlen, fotoVerkleinern } from '../../lib/bilder';
+import type { AnmerkungsZeile, Baustein, BemerkungsZeile, Ergebnis, Kontrolle, Massnahme, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
 import { NEUE_HOEHE } from '../../lib/zeichnung';
 import { Zeichenfeld } from '../../ui/Zeichenfeld';
 import { fmtDatum } from '../../lib/format';
 import { Bemerkungsfeld } from '../../ui/Bemerkungsfeld';
-import { useToast } from '../../ui/Toast';
 
 export type Upd = (patch: Partial<Kontrolle> | ((k: Kontrolle) => Partial<Kontrolle>)) => void;
 export interface BlockProps {
@@ -272,27 +270,80 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                       </button>
                     </div>
                   </div>
-                  {v === 'm' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0 16px' }}>
-                      <Bemerkungsfeld
-                        label={'Anmerkung ' + it.label}
-                        value={k.bemerkungen[it.id] ?? ''}
-                        chips={settings.maengel?.[it.id]}
-                        onChange={(t) => upd((cur) => ({ bemerkungen: { ...cur.bemerkungen, [it.id]: t } }))}
-                        zeichnung={k.skizzen?.[it.id]}
-                        onZeichnung={(z) => upd((cur) => ({ skizzen: { ...cur.skizzen, [it.id]: z } }))}
-                      />
-                      <span className="muted" style={{ fontSize: 14 }}>
-                        Wird in die Kontrollbemerkungen gespiegelt.
-                      </span>
-                    </div>
-                  )}
+                  {v === 'm' && <Anmerkungen k={k} punkt={it.id} label={it.label} chips={settings.maengel?.[it.id]} upd={upd} />}
                 </div>
               );
             })}
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Anmerkungen zu einem Prüfpunkt: je Bemerkung eine Zeile (Text oder Skizze). Im Protokoll mit Punkt untereinander. */
+function Anmerkungen({ k, punkt, label, chips, upd }: { k: Kontrolle; punkt: string; label: string; chips?: string[]; upd: Upd }) {
+  const [frage, setFrage] = useState<string | null>(null);
+  const liste = anmerkungenOf(k, punkt);
+  // Ohne Anmerkung steht eine leere Zeile bereit; sie wird beim ersten Eintrag gespeichert
+  const zeilen: AnmerkungsZeile[] = liste.length ? liste : [{ id: punkt + '-1', text: '' }];
+  const setListe = (fn: (l: AnmerkungsZeile[]) => AnmerkungsZeile[]) => upd((cur) => ({ anmerkungen: { ...cur.anmerkungen, [punkt]: fn(anmerkungenOf(cur, punkt)) } }));
+  const setZeile = (id: string, patch: Partial<AnmerkungsZeile>) =>
+    setListe((l) => (l.some((z) => z.id === id) ? l.map((z) => (z.id === id ? { ...z, ...patch } : z)) : [...l, { id, text: '', ...patch }]));
+  const neueZeile = (text = '') => setListe((l) => [...(l.length ? l : zeilen), { id: uid(), text }]);
+  // Häufiger Mangel: füllt die letzte leere Zeile, sonst neue Zeile
+  const chip = (c: string) => {
+    const letzte = zeilen[zeilen.length - 1];
+    if (!zeileVoll(letzte)) setZeile(letzte.id, { text: c + '.' });
+    else neueZeile(c + '.');
+  };
+  const entfernen = (id: string) => {
+    setListe((l) => l.filter((z) => z.id !== id));
+    setFrage(null);
+  };
+  return (
+    <div className="anm" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0 16px' }}>
+      {!!chips?.length && (
+        <div className="chips">
+          {chips.map((c) => (
+            <button key={c} type="button" className="chip" onClick={() => chip(c)}>
+              + {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {zeilen.map((z, i) => (
+        <div key={z.id} className="anm-zeile">
+          {zeilen.length > 1 && <span className="anm-punkt" aria-hidden>•</span>}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Bemerkungsfeld label={`Anmerkung ${i + 1} ${label}`} value={z.text} onChange={(t) => setZeile(z.id, { text: t })} zeichnung={z.zeichnung} onZeichnung={(zz) => setZeile(z.id, { zeichnung: zz })} />
+          </div>
+          {(zeilen.length > 1 || zeileVoll(z)) && (
+            <button className="icon-btn danger-hover" aria-label="Anmerkung löschen" title="Anmerkung löschen" style={frage === z.id ? { color: 'var(--bad-ink)' } : undefined} onClick={() => (zeileVoll(z) ? setFrage(frage === z.id ? null : z.id) : entfernen(z.id))}>
+              <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
+            </button>
+          )}
+          {frage === z.id && (
+            <div className="del-frage">
+              <span style={{ flex: 1, minWidth: 180, fontSize: 16, fontWeight: 500 }}>Diese Anmerkung löschen?</span>
+              <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
+                Abbrechen
+              </button>
+              <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => entfernen(z.id)}>
+                Löschen
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <button className="btn btn-secondary" style={{ height: 48, padding: '0 16px', fontSize: 15 }} disabled={!zeileVoll(zeilen[zeilen.length - 1])} onClick={() => neueZeile()}>
+          + Anmerkung
+        </button>
+        <span className="muted" style={{ fontSize: 14 }}>
+          Wird in die Kontrollbemerkungen gespiegelt.
+        </span>
+      </div>
     </div>
   );
 }
@@ -322,10 +373,15 @@ export function BemBlock({ k, upd }: BlockProps) {
             <span style={{ fontSize: 16, fontWeight: 500 }}>{m.pos}</span>
             <span className="badge">aus Checkliste</span>
           </div>
-          <span style={{ fontSize: 16, whiteSpace: 'pre-wrap' }}>
-            {m.text}
-            {m.zeichnung && <span className="muted"> {m.text ? '· ' : ''}mit Skizze</span>}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {m.zeilen.length === 0 && <span style={{ fontSize: 16 }}>Ohne Bemerkung</span>}
+            {m.zeilen.map((z) => (
+              <span key={z.id} className={m.zeilen.length > 1 ? 'anm-gespiegelt punkt' : 'anm-gespiegelt'} style={{ fontSize: 16, whiteSpace: 'pre-wrap' }}>
+                {z.text}
+                {z.zeichnung && <span className="muted"> {z.text ? '· ' : ''}mit Skizze</span>}
+              </span>
+            ))}
+          </div>
           <span />
         </div>
       ))}
@@ -435,63 +491,4 @@ export function FreitextBaustein({ k, upd, id }: BausteinProps) {
 
 export function SkizzeBaustein({ k, upd, id }: BausteinProps) {
   return <Zeichenfeld value={k.bausteine?.[id]?.zeichnung} hoehe={NEUE_HOEHE.skizze} onChange={(z) => updBaustein(upd, id, (x) => ({ ...x, zeichnung: z }))} />;
-}
-
-export function FotosBaustein({ k, upd, id }: BausteinProps) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const fotos = k.bausteine?.[id]?.fotos ?? [];
-  const setFotos = (fn: (f: Foto[]) => Foto[]) => updBaustein(upd, id, (x) => ({ ...x, fotos: fn(x.fotos ?? []) }));
-  const hinzu = async (kamera: boolean) => {
-    const files = await bilderWaehlen({ kamera, mehrere: !kamera });
-    if (!files.length) return;
-    setBusy(true);
-    try {
-      const neu: Foto[] = [];
-      for (const f of files) neu.push({ id: uid(), img: await fotoVerkleinern(f), text: '', at: Date.now() });
-      setFotos((x) => [...x, ...neu]);
-    } catch {
-      toast('Bild konnte nicht gelesen werden');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {fotos.length > 0 && (
-        <div className="fotos-grid">
-          {fotos.map((f, i) => (
-            <figure key={f.id} className="foto">
-              <img src={f.img} alt={f.text || 'Foto ' + (i + 1)} />
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input className="input ed-input" aria-label={`Bildtext Foto ${i + 1}`} placeholder={`Foto ${i + 1} · Bildtext`} value={f.text} onChange={(e) => setFotos((x) => x.map((y) => (y.id === f.id ? { ...y, text: e.target.value } : y)))} />
-                <button
-                  className="icon-btn danger-hover"
-                  aria-label={`Foto ${i + 1} löschen`}
-                  onClick={() => {
-                    const old = fotos;
-                    setFotos((x) => x.filter((y) => y.id !== f.id));
-                    toast('Foto gelöscht', () => setFotos(() => old));
-                  }}
-                >
-                  <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
-                </button>
-              </div>
-            </figure>
-          ))}
-        </div>
-      )}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(true)}>
-          <i className="ph ph-camera" style={{ fontSize: 20 }} aria-hidden />
-          Kamera
-        </button>
-        <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(false)}>
-          <i className="ph ph-image" style={{ fontSize: 20 }} aria-hidden />
-          Mediathek
-        </button>
-        {busy && <span className="muted">Wird verkleinert …</span>}
-      </div>
-    </div>
-  );
 }

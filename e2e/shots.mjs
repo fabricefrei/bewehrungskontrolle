@@ -36,8 +36,7 @@ await page.locator('[data-block="bem"]').scrollIntoViewIfNeeded(); await check('
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /mit Mängeln/ }).click();
 await page.locator('[data-block="erg"]').scrollIntoViewIfNeeded(); await check('09-erg');
 await page.getByRole('button', { name: 'Blöcke' }).click(); await check('10-nav'); await page.locator('.nav-backdrop').click({ position: { x: 370, y: 400 } });
-await page.locator('[data-block="erg"] + .add-baustein').click();
-await page.getByRole('dialog').getByRole('button', { name: /^Skizze/ }).click();
+await page.locator('.anfuegen').getByRole('button', { name: 'Skizze' }).click();
 await page.locator('[data-block^="skizze-"]').scrollIntoViewIfNeeded(); await check('11-skizze');
 await page.getByRole('button', { name: /^(Protokoll )?abschliessen$/i }).click(); await check('12-abschliessen');
 await page.getByRole('button', { name: /zur Unterschrift/i }).click();

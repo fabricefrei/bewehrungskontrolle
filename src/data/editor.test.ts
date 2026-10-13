@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_PUNKTE } from './catalog';
-import { bausteinEinfuegen, bausteinVoll, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, moveBlock, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
+import { anmerkungenOf, bausteinEinfuegen, bausteinVoll, bemerkungsTeile, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, dateiStamm, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
 import type { Kontrolle, Projekt } from './model';
 
 const k0 = (patch: Partial<Kontrolle> = {}): Kontrolle => ({
@@ -28,18 +28,16 @@ describe('Blöcke', () => {
   it('liefert die Standardreihenfolge ohne Konfiguration', () => {
     expect(bloeckeOf(k0()).map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg']);
   });
-  it('übernimmt Reihenfolge, Titel und Ausblenden; Pflichtblöcke bleiben sichtbar', () => {
-    const bl = bloeckeOf(k0({ bloecke: [{ id: 'bem', titel: 'Notizen' }, { id: 'zeit', hidden: true }, { id: 'check', hidden: true }, { id: 'xyz' }] }));
-    expect(bl.map((b) => b.id)).toEqual(['bem', 'zeit', 'check', 'projekt', 'erg']);
-    expect(bl[0].titel).toBe('Notizen');
+  it('feste Reihenfolge (alte eigene Anordnung wird ignoriert), Titel und Ausblenden bleiben; Pflichtblöcke bleiben sichtbar', () => {
+    const bl = bloeckeOf(k0({ bloecke: [{ id: 'bem', titel: 'Notizen' }, { id: 'freitext-1', typ: 'freitext' }, { id: 'zeit', hidden: true }, { id: 'check', hidden: true }, { id: 'xyz' }] }));
+    expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg', 'freitext-1']);
+    expect(bl[3].titel).toBe('Notizen');
     expect(bl[1].hidden).toBe(true);
     expect(bl[2].hidden).toBe(false);
   });
-  it('speichert nur Abweichungen', () => {
-    const bl = moveBlock(bloeckeOf(k0()), 'erg', -1);
-    expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'erg', 'bem']);
-    expect(toCfg(bl)).toEqual([{ id: 'projekt' }, { id: 'zeit' }, { id: 'check' }, { id: 'erg' }, { id: 'bem' }]);
-    expect(moveBlock(bl, 'projekt', -1)).toBe(bl);
+  it('ignoriert alte Fotos-Bausteine (Fotos sind nicht Teil des Protokolls)', () => {
+    const bl = bloeckeOf(k0({ bloecke: [{ id: 'fotos-1', typ: 'fotos' as never }] }));
+    expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg']);
   });
 });
 
@@ -51,12 +49,35 @@ describe('Checkliste', () => {
     expect(geprueft(done)).toBe(TOTAL_PUNKTE);
     expect(done.punkte.u1).toBe('m');
   });
-  it('spiegelt Mängel mit Bemerkung in die Kontrollbemerkungen', () => {
+  it('spiegelt Mängel mit Bemerkung in die Kontrollbemerkungen (ältere Form: eine Anmerkung pro Prüfpunkt)', () => {
     const m = gespiegelt(k0({ punkte: { u3: 'm', s1: 'm', u1: 'ok' }, bemerkungen: { u3: 'Distanzklötze fehlen' } }));
     expect(m).toEqual([
-      { id: 'u3', pos: 'Bewehrung · Überdeckung, Distanzklötze, Bindedrähte', text: 'Distanzklötze fehlen' },
-      { id: 's1', pos: 'Schalung', text: 'Ohne Bemerkung' },
+      { id: 'u3', pos: 'Bewehrung · Überdeckung, Distanzklötze, Bindedrähte', zeilen: [{ id: 'u3', text: 'Distanzklötze fehlen' }] },
+      { id: 's1', pos: 'Schalung', zeilen: [] },
     ]);
+    expect(bemerkungsTeile(m[1].zeilen)).toEqual([{ id: '', text: 'Ohne Bemerkung', punkt: false }]);
+  });
+  it('mehrere Anmerkungen pro Prüfpunkt: leere fallen weg, im Protokoll mit Punkt untereinander', () => {
+    const k = k0({
+      punkte: { u1: 'm' },
+      bemerkungen: { u1: 'alt' },
+      anmerkungen: {
+        u1: [
+          { id: 'a', text: ' Zulagen ergänzen ' },
+          { id: 'b', text: '' },
+          { id: 'c', text: 'Eckzulagen' },
+        ],
+      },
+    });
+    expect(anmerkungenOf(k, 'u1')).toHaveLength(3);
+    const m = gespiegelt(k);
+    expect(m[0].zeilen.map((z) => z.text)).toEqual(['Zulagen ergänzen', 'Eckzulagen']);
+    expect(bemerkungsTeile(m[0].zeilen).map((t) => [t.text, t.punkt])).toEqual([
+      ['Zulagen ergänzen', true],
+      ['Eckzulagen', true],
+    ]);
+    expect(bemerkungsTeile([{ id: 'a', text: 'Eine' }])[0].punkt).toBe(false);
+    expect(bemSummary(k)).toBe('2 Bemerkungen');
   });
 });
 
@@ -93,8 +114,11 @@ describe('Datum', () => {
 
 describe('Protokoll', () => {
   it('bildet den Dateinamen', () => {
-    expect(dateiName(k0({ objekt: 'Haus 8' }), { ...p0, kurz: 'Linden' })).toBe('20261008_Linden_Haus8_Decke1OG.pdf');
-    expect(dateiName(k0(), { ...p0, objOn: false })).toBe('20261008_Test_Decke1OG.pdf');
+    expect(dateiName(k0({ objekt: 'Haus 8' }), { ...p0, kurz: 'Linden' })).toBe('20261008_Linden_Haus 8_Decke 1.OG.pdf');
+    expect(dateiName(k0(), { ...p0, objOn: false })).toBe('20261008_Test_Decke 1.OG.pdf');
+  });
+  it('behält Leerschläge, entfernt unzulässige Zeichen', () => {
+    expect(dateiStamm(k0({ objekt: 'BF5', bauteil: 'Decke über  EZ / Et.3' }), { ...p0, name: 'WDC3: Nord' })).toBe('WDC3 Nord_BF5_Decke über EZ Et.3');
   });
   it('zählt Visa; «nicht anwesend» zählt für den Unternehmer', () => {
     expect(visaAnzahl(k0())).toBe(0);
@@ -107,20 +131,19 @@ describe('Protokoll', () => {
 });
 
 describe('Bausteine', () => {
-  it('fügt ein, speichert Typ und Titel und lädt wieder', () => {
-    const bl = bausteinEinfuegen(bloeckeOf(k0()), 'bem', 'skizze', 'skizze-1');
-    expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'skizze-1', 'erg']);
+  it('fügt unten an, speichert Typ und Titel und lädt wieder', () => {
+    const bl = bausteinEinfuegen(bloeckeOf(k0()), null, 'skizze', 'skizze-1');
+    expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg', 'skizze-1']);
     const cfg = toCfg(bl.map((b) => (b.id === 'skizze-1' ? { ...b, titel: 'Bewehrungsplan' } : b)));
-    expect(cfg[4]).toEqual({ id: 'skizze-1', typ: 'skizze', titel: 'Bewehrungsplan' });
+    expect(cfg[5]).toEqual({ id: 'skizze-1', typ: 'skizze', titel: 'Bewehrungsplan' });
     const back = bloeckeOf(k0({ bloecke: cfg }));
-    expect(back[4]).toMatchObject({ id: 'skizze-1', typ: 'skizze', titel: 'Bewehrungsplan', baustein: true, pflicht: false });
-    expect(bausteinEinfuegen(back, null, 'fotos', 'f').slice(-1)[0].id).toBe('f');
+    expect(back[5]).toMatchObject({ id: 'skizze-1', typ: 'skizze', titel: 'Bewehrungsplan', baustein: true, pflicht: false });
+    expect(bausteinEinfuegen(back, 'skizze-1', 'freitext', 'f').map((b) => b.id).slice(-2)).toEqual(['skizze-1', 'f']);
   });
   it('erkennt Inhalt; nur Radierer zählt nicht', () => {
     expect(bausteinVoll(undefined)).toBe(false);
     expect(bausteinVoll({ text: '  ' })).toBe(false);
     expect(bausteinVoll({ zeichnung: { hoehe: 0.3, striche: [{ farbe: '#000', breite: 2, radierer: true, punkte: [[0, 0, 0.5]] }] } })).toBe(false);
-    expect(bausteinVoll({ fotos: [{ id: '1', img: '', text: '', at: 0 }] })).toBe(true);
     expect(blockStand({ id: 'x', typ: 'freitext' }, k0({ bausteine: { x: { text: 'Hallo' } } }))).toBe('voll');
   });
 });
@@ -133,8 +156,8 @@ describe('Designentscheide', () => {
   it('Skizze zur Anmerkung ersetzt «Ohne Bemerkung»', () => {
     const z = { hoehe: 0.3, striche: [{ farbe: '#000', breite: 2, punkte: [[0.1, 0.1, 0.5]] as [number, number, number][] }] };
     const m = gespiegelt(k0({ punkte: { u1: 'm' }, skizzen: { u1: z } }));
-    expect(m[0].text).toBe('');
-    expect(m[0].zeichnung).toBe(z);
+    expect(m[0].zeilen).toEqual([{ id: 'u1', text: '', zeichnung: z }]);
+    expect(bemerkungsTeile(m[0].zeilen)[0]).toEqual({ id: 'u1', text: '', punkt: false, zeichnung: z });
     expect(bemSummary(k0({ punkte: { u1: 'm' }, zeilen: [{ id: 'z', pos: 'A', text: '' }] }))).toBe('2 Bemerkungen');
   });
 });

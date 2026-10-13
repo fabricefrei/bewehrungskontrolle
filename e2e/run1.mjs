@@ -94,10 +94,10 @@ const top = await page.locator('[data-block="check"]').evaluate((el) => el.getBo
 if (Math.abs(top) > 30) throw new Error('Nicht zur Checkliste gesprungen: ' + top);
 step('Abschliessen-Dialog listet offene Punkte, Springen scrollt zur Checkliste');
 
-// Block-Menü: Bemerkungen nach oben, Titel ändern
+// Block-Menü: Reihenfolge ist fest (kein Verschieben)
 const bemHead = page.locator('[data-block="bem"] .block-head');
 await bemHead.getByRole('button', { name: 'Block-Menü' }).click();
-await page.locator('[data-block="bem"]').getByRole('button', { name: 'Nach oben' }).click();
+if (await page.locator('[data-block="bem"]').getByRole('button', { name: 'Nach oben' }).count()) throw new Error('Verschieben noch möglich');
 await page.waitForTimeout(600); // Autosave
 // Neu laden: alles muss gespeichert sein
 await page.reload();
@@ -105,7 +105,7 @@ await page.getByText('3 von 9 Punkten geprüft').waitFor().catch(() => {});
 const prog = await page.getByText(/von 9 Punkten geprüft/).innerText();
 if (prog !== '3 von 9 Punkten geprüft') throw new Error('Nach Reload: ' + prog);
 const order = await page.locator('[data-block]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
-if (order.join() !== 'projekt,zeit,bem,check,erg') throw new Error('Reihenfolge: ' + order);
+if (order.join() !== 'projekt,zeit,check,bem,erg') throw new Error('Reihenfolge: ' + order);
 if ((await item('u3').locator('textarea').inputValue()) !== 'Distanzklötze ergänzen. Feld C–D') throw new Error('Bemerkung verloren');
 if ((await page.locator('[data-block="erg"]').getByRole('radio', { name: /Fotonachweis/ }).getAttribute('aria-checked')) !== 'true') throw new Error('Massnahme verloren');
 if ((await page.locator('[data-block="zeit"]').getByLabel('Datum', { exact: true }).inputValue()) !== '2026-10-12') throw new Error('Datum verloren');
