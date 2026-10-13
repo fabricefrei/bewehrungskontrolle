@@ -2,6 +2,8 @@
 
 PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stift), auch am **Handy** voll bedienbar, Versand des Protokolls als PDF per Mail an sich selbst. Sprache der App: Deutsch (Schweiz, «ss» statt «ß»).
 
+**Für einen neuen Chat zuerst `UEBERGABE.md` lesen** (Stand, Architektur, Abläufe, offene Fragen, Stolpersteine).
+
 ## Grundsätze
 
 - **Kein Backend.** Alle Daten liegen lokal in IndexedDB (Dexie). Sicherung über JSON-Export/-Import (Einstellungen → Sicherung).
@@ -19,6 +21,7 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert; `#/kontrolle/:id/durchsicht`, `…/unterschrift/ing|unt`), Toast, Toggle, Bemerkungsfeld, SignaturPad
 - `src/lib/` – Formatierung, Teilen/Download, Versand (Betreff/Text), Unterschrift (Striche → PNG)
 - `src/pdf/` – PDF-Erzeugung und -Vorschau (beide per dynamischem Import geladen)
+- `e2e/` – Browser-Tests (Playwright-Skripte, Anleitung in `e2e/README.md`)
 - `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`, `icons.css` (generiert)
 
 ## Befehle
@@ -27,6 +30,7 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - `npm run build` – Typprüfung + Build nach `dist/`
 - `npm run lint`
 - `npm test` – Unit-Tests (Vitest)
+- `node e2e/design.mjs` usw. – Browser-Tests gegen `npx vite preview --port 4173`
 - `npm run icons` – `src/styles/icons.css` aus den im Code verwendeten `ph-…`-Klassen erzeugen (neue Icons: Klasse verwenden, dann ausführen)
 
 ## Stand / Roadmap

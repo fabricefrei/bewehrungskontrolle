@@ -1,0 +1,5 @@
+{"app":"baukontrolle","version":1,"exportedAt":"2026-10-13T08:00:00Z",
+ "projekte":[{"id":"p1","nr":"P1002","name":"Lindenareal 3","kurz":"","unt":"ARGE Muster Bau AG & Beispiel Bau AG","planOn":false,"objOn":true,"objekte":[{"name":"Haus 5","polier":"Helga"},{"name":"Haus 8","polier":"Gertrud"},{"name":"Haus 11","polier":"Dagmar"}],"sort":0,"createdAt":1},
+ {"id":"p2","nr":"P1001","name":"KV Capuns","kurz":"","unt":"Test Bau AG","planOn":true,"objOn":false,"objekte":[{"name":"","polier":"Franz Kafka"}],"sort":1,"createdAt":2}],
+ "kontrollen":[],
+ "settings":{"id":"settings","name":"M. Steiner","funktion":"Projektleiter Bauingenieur","kuerzel":"MS","email":"m.steiner@muster-ing.example","firma":"Muster Ingenieure AG","adresse":"Musterstrasse 1, CH-3000 Bern, T +41 31 000 00 00, www.muster-ing.example","hinweis":"Beispieltext für den Haftungshinweis. Jede Firma gibt ihren eigenen Text in den Einstellungen ein.","mode":"dunkel","maengel":{"u1":["Zulagen gem. Plan ergänzen","Abstände zu gross"],"u3":["Distanzklötze ergänzen","Bindedrähte nachbinden","Überdeckung ungenügend"]}}}
