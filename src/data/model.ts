@@ -48,8 +48,9 @@ export interface BlockCfg {
 }
 
 export interface Unterschrift {
-  img?: string; // PNG als Data-URL
+  img?: string; // PNG als Data-URL, transparent, auf die Schrift zugeschnitten
   name?: string;
+  vertreter?: string; // unterschreibt in Vertretung von «name»
   at?: number;
   status?: 'signed' | 'abwesend' | 'verweigert';
 }
@@ -99,6 +100,7 @@ export interface Settings {
   hinweis: string;
   mode: Mode;
   layout?: EditorLayout;
+  unterschrift?: string; // hinterlegte Unterschrift des Ingenieurs (PNG als Data-URL)
   maengel: Record<string, string[]>; // häufige Mängel pro Prüfpunkt
   lastBackup?: number;
 }

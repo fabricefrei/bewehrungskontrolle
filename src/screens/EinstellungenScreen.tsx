@@ -5,6 +5,7 @@ import type { EditorLayout, Mode, Settings } from '../data/model';
 import { fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
+import { navigate } from '../ui/route';
 
 const PROFIL: [keyof Settings, string][] = [
   ['name', 'Name'],
@@ -59,6 +60,37 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         {PROFIL.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
         ))}
+      </Section>
+
+      <Section title="Unterschrift">
+        <p className="muted small" style={{ margin: 0 }}>
+          Wird in der Durchsicht mit einem Tipp ins Feld «Kontrolle durch» eingesetzt.
+        </p>
+        <div className="sig-box" style={{ background: '#f3f5fe', justifyContent: 'center' }}>
+          {settings.unterschrift ? (
+            <img src={settings.unterschrift} alt="Hinterlegte Unterschrift" style={{ maxHeight: 100, maxWidth: '100%' }} />
+          ) : (
+            <span style={{ color: '#595d6c', fontSize: 15 }}>Keine Unterschrift hinterlegt</span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={() => navigate({ name: 'einstellungen', unterschrift: true })}>
+            {settings.unterschrift ? 'Neu unterschreiben' : 'Unterschrift hinterlegen'}
+          </button>
+          {settings.unterschrift && (
+            <button
+              className="btn btn-secondary btn-danger"
+              style={{ height: 52, padding: '0 18px', fontSize: 16 }}
+              onClick={() => {
+                const old = settings.unterschrift;
+                updateSettings({ unterschrift: undefined });
+                toast('Unterschrift entfernt', () => updateSettings({ unterschrift: old }));
+              }}
+            >
+              Entfernen
+            </button>
+          )}
+        </div>
       </Section>
 
       <Section title="Firma">

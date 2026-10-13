@@ -4,21 +4,29 @@ import { useEffect, useState } from 'react';
 export type Route =
   | { name: 'projekte' }
   | { name: 'projekt'; id: string; settings?: boolean }
-  | { name: 'kontrolle'; id: string }
+  | { name: 'kontrolle'; id: string; view?: KontrollView }
   | { name: 'maengel' }
-  | { name: 'einstellungen' };
+  | { name: 'einstellungen'; unterschrift?: boolean };
+
+/** Editor (Standard), Durchsicht mit Unterschriftsfeldern, Unterschrift Ingenieur bzw. Polier */
+export type KontrollView = 'durchsicht' | 'sign-ing' | 'sign-unt';
+const VIEW_PATH: Record<KontrollView, string> = { durchsicht: 'durchsicht', 'sign-ing': 'unterschrift/ing', 'sign-unt': 'unterschrift/unt' };
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   switch (parts[0]) {
     case 'projekt':
       return parts[1] ? { name: 'projekt', id: decodeURIComponent(parts[1]), settings: parts[2] === 'einstellungen' } : { name: 'projekte' };
-    case 'kontrolle':
-      return parts[1] ? { name: 'kontrolle', id: decodeURIComponent(parts[1]) } : { name: 'projekte' };
+    case 'kontrolle': {
+      if (!parts[1]) return { name: 'projekte' };
+      const rest = parts.slice(2).join('/');
+      const view = (Object.keys(VIEW_PATH) as KontrollView[]).find((v) => VIEW_PATH[v] === rest);
+      return { name: 'kontrolle', id: decodeURIComponent(parts[1]), ...(view ? { view } : {}) };
+    }
     case 'maengel':
       return { name: 'maengel' };
     case 'einstellungen':
-      return { name: 'einstellungen' };
+      return parts[1] === 'unterschrift' ? { name: 'einstellungen', unterschrift: true } : { name: 'einstellungen' };
     default:
       return { name: 'projekte' };
   }
@@ -29,9 +37,11 @@ export function href(r: Route): string {
     case 'projekt':
       return `#/projekt/${encodeURIComponent(r.id)}${r.settings ? '/einstellungen' : ''}`;
     case 'kontrolle':
-      return `#/kontrolle/${encodeURIComponent(r.id)}`;
+      return `#/kontrolle/${encodeURIComponent(r.id)}${r.view ? '/' + VIEW_PATH[r.view] : ''}`;
     case 'projekte':
       return '#/';
+    case 'einstellungen':
+      return r.unterschrift ? '#/einstellungen/unterschrift' : '#/einstellungen';
     default:
       return `#/${r.name}`;
   }
@@ -39,9 +49,17 @@ export function href(r: Route): string {
 
 export function navigate(r: Route, replace = false) {
   const h = href(r);
-  if (replace) history.replaceState(null, '', h);
-  else history.pushState(null, '', h);
+  // Ein State markiert Einträge, die die App selbst angelegt hat: dorthin führt «Zurück» per history.back()
+  // (replace übernimmt den bisherigen State, sonst führte «Zurück» aus der App hinaus)
+  if (replace) history.replaceState(history.state, '', h);
+  else history.pushState({ app: true }, '', h);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Zurück zum vorherigen Screen der App, sonst gezielt zur angegebenen Route */
+export function goBack(fallback: Route) {
+  if (history.state?.app) history.back();
+  else navigate(fallback, true);
 }
 
 export function useRoute(): Route {

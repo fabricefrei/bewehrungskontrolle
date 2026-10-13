@@ -183,8 +183,8 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
-                    PDF
+                  <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                    Ansehen
                   </button>
                   <button className="btn btn-secondary btn-48" onClick={soon}>
                     {k.sentAt ? 'Erneut senden' : 'Senden'}

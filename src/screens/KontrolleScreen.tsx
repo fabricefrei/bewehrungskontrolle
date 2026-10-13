@@ -4,6 +4,7 @@ import { TOTAL_PUNKTE } from '../data/catalog';
 import { STAND_SYM, alleOk, blockStand, bloeckeOf, geprueft, hatMangel, moveBlock, offenePunkte, projektSummary, toCfg, zeitSummary, type BlockId, type EditorBlock } from '../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
+import { navigate } from '../ui/route';
 import {
   AblageBlock,
   BemBlock,
@@ -22,8 +23,11 @@ import {
 // damit beim Tippen nichts verloren geht und der Cursor nicht springt.
 
 /** Lokale Kopie der Kontrolle, die verzögert gespeichert wird */
-function useAutosave(initial: Kontrolle): [Kontrolle, Upd] {
+function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Upd] {
   const [k, setK] = useState(initial);
+  const current = useRef(initial);
+  const onUnsignedRef = useRef(onUnsigned);
+  onUnsignedRef.current = onUnsigned;
   const pending = useRef<Kontrolle | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -37,12 +41,19 @@ function useAutosave(initial: Kontrolle): [Kontrolle, Upd] {
 
   const upd = useCallback<Upd>(
     (patch) => {
-      setK((cur) => {
-        const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
-        if (next.status === 'vorbereitet') next.status = 'entwurf';
-        pending.current = next;
-        return next;
-      });
+      const cur = current.current;
+      const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
+      if (next.status === 'vorbereitet') next.status = 'entwurf';
+      // Unterschriften gelten für den unterschriebenen Inhalt: jede Änderung entfernt sie
+      const unsigned = !!(next.ing || next.unt);
+      if (unsigned) {
+        next.ing = undefined;
+        next.unt = undefined;
+      }
+      current.current = next;
+      pending.current = next;
+      setK(next);
+      if (unsigned) onUnsignedRef.current();
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 400);
     },
@@ -73,7 +84,8 @@ const BODY: Record<BlockId, (p: BlockProps) => React.ReactNode> = {
 
 export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
-  const [k, upd] = useAutosave(kontrolle);
+  const [k, upd] = useAutosave(kontrolle, () => toast('Unterschriften entfernt, weil das Protokoll geändert wurde'));
+  const signiert = !!(k.ing || k.unt);
   const layout = settings.layout ?? 'einspaltig';
   const [navOpen, setNavOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
@@ -115,6 +127,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   };
 
   const offen = offenePunkte(k, projekt);
+  const zurDurchsicht = () => navigate({ name: 'kontrolle', id: k.id, view: 'durchsicht' });
   const showNav = layout === 'geteilt' || (layout === 'einspaltig' && navOpen);
   const shown = layout === 'fokus' ? sichtbar.slice(fi, fi + 1) : sichtbar;
 
@@ -142,6 +155,16 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
           </div>
         </div>
       </div>
+
+      {signiert && (
+        <div className="hint-bar" style={{ margin: 0, borderRadius: 0, borderWidth: '0 0 var(--bw)' }}>
+          <i className="ph ph-signature" style={{ fontSize: 22 }} aria-hidden />
+          <span style={{ flex: 1 }}>Das Protokoll ist bereits unterschrieben. Jede Änderung entfernt die Unterschriften.</span>
+          <button className="btn btn-ghost btn-48" onClick={zurDurchsicht}>
+            Zur Durchsicht
+          </button>
+        </div>
+      )}
 
       {layout === 'fokus' && (
         <div className="strip" style={{ gridTemplateColumns: `repeat(${sichtbar.length}, minmax(0, 1fr))` }}>
@@ -378,10 +401,10 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
               </div>
             )}
             <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Durchsicht mit dem Polier, Unterschriften und PDF folgen im nächsten Ausbauschritt der App.
+              Das Protokoll öffnet sich in der Durchsicht. Dort geht ihr die Punkte gemeinsam durch und unterschreibt in den vorgesehenen Feldern.
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" disabled style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              <button className="btn btn-primary" onClick={zurDurchsicht} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
                 {offen.length ? 'Trotzdem zur Unterschrift' : 'Zur Unterschrift'}
               </button>
               <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>

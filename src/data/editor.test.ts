@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_PUNKTE } from './catalog';
-import { alleOk, betonDatumOf, blockStand, bloeckeOf, geprueft, gespiegelt, moveBlock, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
+import { alleOk, betonDatumOf, dateiName, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, moveBlock, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
 import type { Kontrolle, Projekt } from './model';
 
 const k0 = (patch: Partial<Kontrolle> = {}): Kontrolle => ({
@@ -88,5 +88,20 @@ describe('Datum', () => {
     expect(nachgetragen(k0())).toBe(false);
     expect(nachgetragen(k0({ datum: '2026-10-07' }))).toBe(true);
     expect(nachgetragen(k0({ datumAuto: undefined, vonAuto: undefined }))).toBe(false);
+  });
+});
+
+describe('Protokoll', () => {
+  it('bildet den Dateinamen', () => {
+    expect(dateiName(k0({ objekt: 'Haus 8' }), { ...p0, kurz: 'Linden' })).toBe('20261008_Linden_Haus8_Decke1OG.pdf');
+    expect(dateiName(k0(), { ...p0, objOn: false })).toBe('20261008_Test_Decke1OG.pdf');
+  });
+  it('zählt Visa; «nicht anwesend» zählt für den Unternehmer', () => {
+    expect(visaAnzahl(k0())).toBe(0);
+    expect(visaAnzahl(k0({ ing: { status: 'signed' }, unt: { status: 'abwesend' } }))).toBe(2);
+  });
+  it('nennt die Vertretung', () => {
+    expect(untUnterzeichner(k0({ polier: 'Gertrud' }))).toBe('Gertrud');
+    expect(untUnterzeichner(k0({ polier: 'Gertrud', unt: { name: 'Gertrud', vertreter: 'Max Muster' } }))).toBe('Max Muster i.V. von Gertrud');
   });
 });

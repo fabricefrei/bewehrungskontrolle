@@ -5,7 +5,7 @@ import { useId } from 'react';
 import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
 import { betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, poliereOf } from '../../data/editor';
 import { uid } from '../../data/db';
-import type { Ergebnis, Kontrolle, Massnahme, Pendenz, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
+import type { Ergebnis, Kontrolle, Massnahme, Pendenz, Projekt, PunktStatus, Settings, Unterschrift, Wetter } from '../../data/model';
 import { fmtDatum } from '../../lib/format';
 import { Bemerkungsfeld } from '../../ui/Bemerkungsfeld';
 import { useToast } from '../../ui/Toast';
@@ -437,11 +437,7 @@ export function VisumBlock({ k, p, upd }: BlockProps) {
           Kontrolle durch
         </span>
         <span style={{ fontSize: 18, fontWeight: 500, minHeight: 52, display: 'flex', alignItems: 'center' }}>{k.kontrolleur || '–'}</span>
-        <div className="sig-box">
-          <span className="muted" style={{ fontSize: 15 }}>
-            Noch nicht unterschrieben
-          </span>
-        </div>
+        <SigBox u={k.ing} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <label htmlFor="ed-polier" className="muted" style={{ fontSize: 14, fontWeight: 500 }}>
@@ -453,15 +449,25 @@ export function VisumBlock({ k, p, upd }: BlockProps) {
             <option key={n} value={n} />
           ))}
         </datalist>
-        <div className="sig-box">
-          <span className="muted" style={{ fontSize: 15 }}>
-            Noch nicht unterschrieben
-          </span>
-        </div>
+        <SigBox u={k.unt} />
       </div>
       <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 14 }}>
-        Unterschrieben wird nach dem Abschliessen, in der Durchsicht mit dem Polier.
+        Unterschrieben wird in der Durchsicht mit dem Polier: «Protokoll abschliessen» → «Zur Unterschrift».
       </span>
+    </div>
+  );
+}
+
+function SigBox({ u }: { u?: Unterschrift }) {
+  return (
+    <div className="sig-box">
+      {u?.img ? (
+        <img src={u.img} alt="Unterschrift" style={{ maxHeight: 96, maxWidth: '100%', background: '#f3f5fe', borderRadius: 4, padding: 4 }} />
+      ) : (
+        <span className="muted" style={{ fontSize: 15 }}>
+          {u?.status === 'abwesend' ? 'Unternehmer nicht anwesend' : u?.status === 'verweigert' ? 'Unterschrift verweigert' : 'Noch nicht unterschrieben'}
+        </span>
+      )}
     </div>
   );
 }

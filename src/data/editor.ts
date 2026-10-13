@@ -160,3 +160,23 @@ export function zeitSummary(k: Kontrolle) {
     .filter(Boolean)
     .join(' · ');
 }
+
+// --- Protokoll und Unterschriften ---
+
+/** Dateiname des Protokolls, z.B. 20261008_Linden_Haus8_Decke1OG.pdf */
+export function dateiName(k: Kontrolle, p?: Projekt): string {
+  const teil = (x?: string) => (x ?? '').trim().replace(/[.\\/:*?"<>|\-\s]/g, '');
+  return (
+    [(k.datum ?? '').replace(/-/g, ''), teil(p?.kurz) || teil(p?.name) || 'Projekt', p?.objOn ? teil(k.objekt) : '', teil(k.bauteil) || 'Bauteil'].filter(Boolean).join('_') +
+    '.pdf'
+  );
+}
+
+/** Beide Visa vorhanden? Der Unternehmer zählt auch als «nicht anwesend» oder «verweigert». */
+export const visaAnzahl = (k: Pick<Kontrolle, 'ing' | 'unt'>) => (k.ing?.status === 'signed' ? 1 : 0) + (k.unt?.status ? 1 : 0);
+
+/** Name des Unterzeichners für den Unternehmer, z.B. «Max Muster i.V. von Gertrud» */
+export function untUnterzeichner(k: Pick<Kontrolle, 'polier' | 'unt'>): string {
+  const name = k.unt?.name ?? k.polier ?? '';
+  return k.unt?.vertreter ? k.unt.vertreter + (name ? ' i.V. von ' + name : '') : name;
+}

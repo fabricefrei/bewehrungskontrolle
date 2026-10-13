@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_SETTINGS, requestPersistence } from './data/db';
 import { applyTheme } from './styles/themes';
-import { navigate, useRoute, type Route } from './ui/route';
+import { goBack as routeBack, navigate, useRoute, type Route } from './ui/route';
 import { ProjekteScreen } from './screens/ProjekteScreen';
 import { ProjektScreen } from './screens/ProjektScreen';
 import { KontrolleScreen } from './screens/KontrolleScreen';
+import { DurchsichtScreen } from './screens/DurchsichtScreen';
+import { UnterschriftScreen } from './screens/UnterschriftScreen';
 import { MaengelScreen } from './screens/MaengelScreen';
 import { EinstellungenScreen } from './screens/EinstellungenScreen';
 
@@ -38,7 +40,7 @@ export default function App() {
   }, []);
 
   const tab = route.name === 'maengel' || route.name === 'einstellungen' ? route.name : 'projekte';
-  const tabsOn = route.name !== 'kontrolle';
+  const tabsOn = route.name !== 'kontrolle' && !(route.name === 'einstellungen' && route.unterschrift);
 
   let title = 'Projekte';
   let back: [Route, string] | null = null;
@@ -53,26 +55,46 @@ export default function App() {
       back = [{ name: 'projekte' }, 'Projekte'];
       body = projekt ? <ProjektScreen projekt={projekt} settingsOpen={!!route.settings} /> : null;
       break;
-    case 'kontrolle':
+    case 'kontrolle': {
+      const closed = kontrolle?.status === 'abgeschlossen';
+      // Abgeschlossene Protokolle sind schreibgeschützt: immer die Durchsicht zeigen
+      const view = closed ? 'durchsicht' : route.view;
+      const editor: Route = { name: 'kontrolle', id: route.id };
+      const projektBack: [Route, string] = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
       title = kontrolle?.bk ?? '';
-      back = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
-      body = kontrolle ? <KontrolleScreen key={kontrolle.id} kontrolle={kontrolle} projekt={kProjekt} settings={settings} /> : null;
+      back = projektBack;
+      if (!kontrolle) break;
+      if (view === 'durchsicht') {
+        if (!closed) {
+          title = 'Durchsicht und Unterschrift';
+          back = [editor, 'Protokoll'];
+        }
+        body = <DurchsichtScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
+      } else if (view === 'sign-ing' || view === 'sign-unt') {
+        title = 'Unterschrift';
+        back = [{ ...editor, view: 'durchsicht' }, 'Durchsicht'];
+        body = <UnterschriftScreen key={view} wer={view === 'sign-ing' ? 'ing' : 'unt'} kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
+      } else body = <KontrolleScreen key={kontrolle.id} kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       break;
+    }
     case 'maengel':
       title = 'Häufige Mängel';
       body = <MaengelScreen settings={settings} />;
       break;
     case 'einstellungen':
+      if (route.unterschrift) {
+        title = 'Unterschrift hinterlegen';
+        back = [{ name: 'einstellungen' }, 'Einstellungen'];
+        body = <UnterschriftScreen wer="hinterlegen" settings={settings} />;
+        break;
+      }
       title = 'Einstellungen';
       body = <EinstellungenScreen settings={settings} />;
       break;
   }
 
   const goBack = () => {
-    if (!back) return;
-    // Zurück in der History, wenn wir von dort kamen – sonst gezielt navigieren
-    if (history.length > 1 && history.state !== null) history.back();
-    else navigate(back[0]);
+    if (back) routeBack(back[0]);
   };
 
   return (
