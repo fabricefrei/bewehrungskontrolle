@@ -21,7 +21,7 @@ await page.locator('[data-block="projekt"] select').selectOption('Haus 8');
 await page.waitForTimeout(500);
 const kUrl = page.url();
 await page.goto(kUrl + '/unterschrift/unt');
-expect((await page.getByLabel('Name Polier').inputValue()) === 'Gertrud', 'Polier folgt nicht dem Objekt');
+expect((await page.getByLabel('Polier').innerText()).trim() === 'Polier: Gertrud', 'Polier folgt nicht dem Objekt');
 console.log('✓ Polier folgt dem Objekt (Gertrud)');
 await page.goto(kUrl);
 // Ausblenden, dann Einblenden über Sprungliste

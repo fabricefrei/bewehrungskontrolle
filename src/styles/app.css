@@ -1039,6 +1039,9 @@ textarea.input.big {
 .sign-screen .hint-bar {
   margin: 0;
 }
+.sign-polier {
+  font-size: 17px;
+}
 .sign-title {
   margin: 0;
   font-size: 28px;

@@ -9,8 +9,9 @@ import { goBack } from '../ui/route';
 import { useToast } from '../ui/Toast';
 
 // Unterschreiben auf dem Tablet. Vorlage: Screen «unterschreiben» im Prototyp.
-//  - wer 'ing': Kontrolle durch (Ingenieur), optional gleich als hinterlegte Unterschrift speichern
-//  - wer 'unt': Polier bzw. Vertretung, alternativ «nicht anwesend» / «verweigert»
+//  - wer 'ing': Kontrolle durch (Ingenieur, ohne Vertretung: der Name steht schon in «Kontrolliert durch»),
+//    optional gleich als hinterlegte Unterschrift speichern
+//  - wer 'unt': Polier aus Projekt/Objekt (keine Auswahl) oder «Vertreten durch», alternativ «nicht anwesend» / «verweigert»
 //  - wer 'hinterlegen': eigene Unterschrift für die Einstellungen
 
 type Props = { wer: 'hinterlegen'; settings: Settings } | { wer: 'ing' | 'unt'; settings: Settings; kontrolle: Kontrolle; projekt?: Projekt };
@@ -22,20 +23,18 @@ export function UnterschriftScreen(props: Props) {
   const toast = useToast();
   const pad = useRef<SignaturPadApi>(null);
   const [anzahl, setAnzahl] = useState(0);
-  const [name, setName] = useState(k?.unt?.name ?? k?.polier ?? '');
-  // «Vertreten durch» gibt es bei beiden Unterschriften (Designentscheid)
-  const bisher = wer === 'ing' ? k?.ing : k?.unt;
-  const [vertr, setVertr] = useState(!!bisher?.vertreter);
-  const [vertrName, setVertrName] = useState(bisher?.vertreter ?? '');
+  // Polier aus der Kontrolle (beim Start aus Projekt/Objekt übernommen), sonst aus dem Projekt
+  const polier = k?.polier || poliereOf(p)[0] || '';
+  // «Vertreten durch» nur beim Polier; ohne erfassten Polier ist es nötig
+  const [vertr, setVertr] = useState(wer === 'unt' && (!!k?.unt?.vertreter || !polier));
+  const [vertrName, setVertrName] = useState(k?.unt?.vertreter ?? '');
   const [alsHinterlegt, setAlsHinterlegt] = useState(!settings.unterschrift);
 
   const zurueck = () => (k ? goBack({ name: 'kontrolle', id: k.id, view: 'durchsicht' }) : goBack({ name: 'einstellungen' }));
-  const namen = poliereOf(p);
-  if (name && !namen.includes(name)) namen.unshift(name);
-  const vertreter = vertr && vertrName.trim() ? vertrName.trim() : undefined;
-  const untName = name.trim() || undefined;
+  const vertreter = wer === 'unt' && vertr && vertrName.trim() ? vertrName.trim() : undefined;
+  const untName = polier || undefined;
 
-  const speichereUnt = (u: Unterschrift) => db.kontrollen.update(k!.id, { unt: u, ...(untName ? { polier: untName } : {}), updatedAt: Date.now() });
+  const speichereUnt = (u: Unterschrift) => db.kontrollen.update(k!.id, { unt: u, updatedAt: Date.now() });
 
   const bestaetigen = async () => {
     const img = alsPng(pad.current?.striche() ?? []);
@@ -44,11 +43,10 @@ export function UnterschriftScreen(props: Props) {
       await updateSettings({ unterschrift: img });
       toast('Unterschrift hinterlegt');
     } else if (wer === 'ing') {
-      await db.kontrollen.update(k!.id, { ing: { img, name: k!.kontrolleur, vertreter, at: Date.now(), status: 'signed' }, updatedAt: Date.now() });
-      // Die Unterschrift einer Vertretung wird nicht als eigene hinterlegt
-      if (alsHinterlegt && !vertreter) await updateSettings({ unterschrift: img });
+      await db.kontrollen.update(k!.id, { ing: { img, name: k!.kontrolleur, at: Date.now(), status: 'signed' }, updatedAt: Date.now() });
+      if (alsHinterlegt) await updateSettings({ unterschrift: img });
     } else {
-      if (!untName && !vertreter) return toast('Name des Poliers fehlt');
+      if (vertr && !vertreter) return toast('Name der Vertretung fehlt');
       await speichereUnt({ img, name: untName, vertreter, at: Date.now(), status: 'signed' });
     }
     zurueck();
@@ -60,7 +58,7 @@ export function UnterschriftScreen(props: Props) {
   };
 
   const iv = (name?: string) => (vertreter ? vertreter + (name ? ' i.V. von ' + name : '') : name);
-  const unterzeichner = wer === 'unt' ? iv(untName) || 'Polier' : wer === 'ing' ? iv(k?.kontrolleur) : [settings.name, settings.funktion].filter(Boolean).join(', ');
+  const unterzeichner = wer === 'unt' ? iv(untName) || 'Polier' : wer === 'ing' ? k?.kontrolleur : [settings.name, settings.funktion].filter(Boolean).join(', ');
   const caption = [unterzeichner, wer === 'unt' ? p?.unt : ''].filter(Boolean).join(', ') + ' · ' + fmtDatum(k?.datum ?? todayIso());
 
   return (
@@ -74,26 +72,25 @@ export function UnterschriftScreen(props: Props) {
           {wer === 'unt' ? 'Unterschrift Polier' : wer === 'ing' ? 'Unterschrift Kontrolle durch' : 'Eigene Unterschrift hinterlegen'}
           {unterzeichner && wer !== 'unt' ? ' – ' + unterzeichner : ''}
         </h2>
-        {wer !== 'hinterlegen' && (
+        {wer === 'unt' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px 20px', flexWrap: 'wrap' }}>
-            {wer === 'unt' && (
-              <>
-                <input className="input ed-input" style={{ width: 320, maxWidth: '100%' }} aria-label="Name Polier" placeholder="Name Polier" list="sig-poliere" value={name} onChange={(e) => setName(e.target.value)} />
-                <datalist id="sig-poliere">
-                  {namen.map((n) => (
-                    <option key={n} value={n} />
-                  ))}
-                </datalist>
-              </>
-            )}
-            <button role="checkbox" aria-checked={vertr} className="checkbox" onClick={() => setVertr(!vertr)}>
+            <span className="sign-polier" aria-label="Polier">
+              {polier ? (
+                <>
+                  <span className="muted">Polier:</span> <strong>{polier}</strong>
+                </>
+              ) : (
+                <span className="muted">Kein Polier im Projekt erfasst</span>
+              )}
+            </span>
+            <button role="checkbox" aria-checked={vertr} className="checkbox" disabled={!polier} onClick={() => setVertr(!vertr)}>
               <span className="checkbox-box">{vertr && <i className="ph ph-check" aria-hidden />}</span>
               Vertreten durch
             </button>
             {vertr && <input className="input ed-input" style={{ width: 300, maxWidth: '100%' }} aria-label="Name der Vertretung" placeholder="Name der Vertretung" autoFocus value={vertrName} onChange={(e) => setVertrName(e.target.value)} />}
           </div>
         )}
-        {wer === 'ing' && !settings.unterschrift && !vertr && (
+        {wer === 'ing' && !settings.unterschrift && (
           <button role="checkbox" aria-checked={alsHinterlegt} className="checkbox" onClick={() => setAlsHinterlegt(!alsHinterlegt)}>
             <span className="checkbox-box">{alsHinterlegt && <i className="ph ph-check" aria-hidden />}</span>
             Auch als hinterlegte Unterschrift speichern

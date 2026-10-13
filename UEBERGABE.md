@@ -112,7 +112,8 @@ scripts/icons.mjs             Icon-CSS-Generator
 - Autosave: lokale Kopie, Speichern nach 400 ms und beim Verlassen; vor dem Wechsel zu Durchsicht/Vorschau wird gewartet (`flush`).
 
 **Unterschrift:** «Protokoll abschliessen» → Dialog (offene Punkte mit «Springen ›») → Durchsicht (Blatt mit Visum-Feldern, ohne Zurück-Knopf oben, Dateiname unten).
-- Kontrolle durch: «Hinterlegte Unterschrift» oder «Unterschreiben»; Unternehmer: Unterschrift, «Nicht anwesend», «Verweigert»; bei beiden «Vertreten durch» → «Name i.V. von …».
+- Kontrolle durch: «Hinterlegte Unterschrift» oder «Unterschreiben», **ohne Vertretung** (wer kontrolliert, trägt den eigenen Namen in «Kontrolliert durch» ein). Alte Daten mit `ing.vertreter` werden weiterhin als «… i.V. von …» angezeigt.
+- Unternehmer: der Polier aus Projekt/Objekt steht fest (keine Eingabe, keine Auswahl); sonst «Vertreten durch» mit Namen → «Name i.V. von Polier». Ohne erfassten Polier ist «Vertreten durch» Pflicht. Dazu «Nicht anwesend», «Verweigert».
 - Unterschriftsfeld: Pointer Events, Stiftdruck, Handballen-Erkennung (nach erstem Stift werden Finger ignoriert), Querformat am Handy als Vollbild.
 - Zurück zur Bearbeitung nach dem Unterschreiben: unterschriebene Fassung bleibt (Status `ersetzt`), Bearbeitung in neuer Revision `Rev. n`. Ein unterschriebener Entwurf ist im Editor gesperrt.
 - Abschliessen (Visa 2/2): Status `abgeschlossen`, Endzeit, Firmenangaben eingefroren → Screen «Abschliessen und senden»: Häkchen «Protokoll (PDF)» (Standard an) und «Fotos (ZIP)» (Standard aus; komprimiert 2000 px/JPEG 80 % oder Originalgrösse), «Fotos nicht löschen» (sonst gilt die Frist aus den Einstellungen), Grösse der Auswahl, Warnung über der Mail-Grenze. Nur zwei Aktionen: «Senden» (Teilen-Menü, z.B. Outlook, OneDrive) und «Später senden» (bleibt in der App, zurück zum Projekt, erscheint auf der Startseite unter «Zu senden»). Dazu klein «PDF ansehen» und «Korrigieren» = neue Revision.
@@ -176,7 +177,8 @@ scripts/icons.mjs             Icon-CSS-Generator
 | 11 | Fotos (Konzept «Feedback Fotos» und «Fotos löschen») | siehe Abschnitt 5 «Fotos» und «Versand» |
 | 12 | (Nachtrag) Am Handy kein Umschalter Text/Stift | Bemerkungsfeld am Handy nur Text |
 | 13 | (Nachtrag) Abschluss nur «Senden» (Teilen-Menü) und «Später senden» (in der App), kein Löschen dort, aber «Fotos nicht löschen» | umgesetzt, «Speichern» (Download) entfällt |
+| 14 | (Nachtrag) Unterschrift: Ingenieur ohne Vertretung; Polier ohne Auswahl, nur aus Projekt/Objekt oder «Vertreten durch» | umgesetzt |
 
-Diese Entscheide sind neuer als `design/Designentscheidungen.md` und gehen dort vor, wo sie widersprechen (Checkliste im PDF, Ziehgriff, Baustein «Fotos» mit Folgeseiten).
+Diese Entscheide sind neuer als `design/Designentscheidungen.md` und gehen dort vor, wo sie widersprechen (Checkliste im PDF, Ziehgriff, Baustein «Fotos» mit Folgeseiten, «Vertreten durch» bei beiden Unterschriften).
 
 Offen bzw. bewusst so gelöst: Leerschläge im Dateinamen bleiben echte Leerschläge (im Beispiel des Nutzers stand «Decke-1OG» mit Bindestrich – falls Bindestriche gewünscht sind, nur `dateiStamm` anpassen). Bildtexte alter Fotos gehen bei der Übernahme verloren (Fotos haben keinen Text mehr).

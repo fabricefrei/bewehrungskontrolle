@@ -111,19 +111,17 @@ expect((await page.locator('.ed-foot').innerText()).includes('_Haus 8_Decke 1.OG
 expect((await page.locator('.blatt img.bl-skizze').count()) === 1, 'Skizze fehlt im Blatt');
 step('Durchsicht ohne Zurück-Knopf, Dateiname in der Fusszeile, Skizze im Blatt');
 
-// Ingenieur mit Vertretung
+// Ingenieur: keine Vertretung (der Name steht in «Kontrolliert durch»)
 await page.getByRole('button', { name: 'Unterschreiben', exact: true }).click();
-await page.getByRole('checkbox', { name: 'Vertreten durch' }).click();
-await page.getByLabel('Name der Vertretung').fill('A. Muster');
-expect((await page.getByRole('checkbox', { name: /hinterlegte Unterschrift/ }).count()) === 0, 'Vertretung würde hinterlegt');
+expect((await page.getByRole('checkbox', { name: 'Vertreten durch' }).count()) === 0, 'Vertretung beim Ingenieur');
 await draw(page.locator('.sig-area'));
 await page.getByRole('button', { name: 'Bestätigen' }).click();
-await page.locator('.blatt').getByText('A. Muster i.V. von M. Steiner, Projektleiter Bauingenieur').waitFor();
+await page.locator('.blatt').getByText('M. Steiner, Projektleiter Bauingenieur').first().waitFor();
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
 await draw(page.locator('.sig-area'));
 await page.getByRole('button', { name: 'Bestätigen' }).click();
 await page.getByText('Visa 2/2', { exact: true }).waitFor();
-step('«Vertreten durch» auch bei «Kontrolle durch»: «A. Muster i.V. von …»');
+step('Kontrolle durch ohne «Vertreten durch»; Polier unterschreibt');
 
 // Zurück zur Bearbeitung nach Unterschrift → Revision
 await page.getByRole('button', { name: 'Zurück zur Bearbeitung' }).click();
