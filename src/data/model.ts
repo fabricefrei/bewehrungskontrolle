@@ -85,6 +85,9 @@ export interface Kontrolle {
   unt?: Unterschrift;
   sentAt?: number;
   closedAt?: number;
+  revVon?: string; // ID des abgeschlossenen Protokolls, das mit dieser Revision korrigiert wird
+  /** Firmenangaben beim Abschliessen eingefroren, damit das PDF später gleich bleibt */
+  abschluss?: { firma: string; adresse: string; hinweis: string; logo?: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -100,6 +103,7 @@ export interface Settings {
   hinweis: string;
   mode: Mode;
   layout?: EditorLayout;
+  logo?: string; // Firmenlogo für Protokoll und PDF (Data-URL)
   unterschrift?: string; // hinterlegte Unterschrift des Ingenieurs (PNG als Data-URL)
   maengel: Record<string, string[]>; // häufige Mängel pro Prüfpunkt
   lastBackup?: number;

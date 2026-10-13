@@ -60,6 +60,10 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         {PROFIL.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
         ))}
+        <button className="btn btn-secondary" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16, gap: 8 }} onClick={() => navigate({ name: 'einstellungen', mail: true })}>
+          <i className="ph ph-paper-plane-tilt" style={{ fontSize: 20 }} aria-hidden />
+          Mail an mich einrichten
+        </button>
       </Section>
 
       <Section title="Unterschrift">

@@ -3,6 +3,11 @@ import { db } from '../data/db';
 import { visaAnzahl } from '../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtTimestamp } from '../lib/format';
+import { dateiName } from '../data/editor';
+import { neueRevision, revOf } from '../data/db';
+import { mailBetreff, mailText, sendeProtokoll } from '../lib/versand';
+import { shareOrDownload } from '../lib/share';
+import { protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { ProtokollBlatt } from './kontrolle/ProtokollBlatt';
@@ -19,7 +24,13 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
 
   const finalize = async () => {
     const now = Date.now();
-    await db.kontrollen.update(k.id, { status: 'abgeschlossen', closedAt: now, bis: k.bis ?? clock(new Date(now)), updatedAt: now });
+    await db.kontrollen.update(k.id, {
+      status: 'abgeschlossen',
+      closedAt: now,
+      bis: k.bis ?? clock(new Date(now)),
+      abschluss: { firma: settings.firma, adresse: settings.adresse, hinweis: settings.hinweis, logo: settings.logo },
+      updatedAt: now,
+    });
     setConfirm(false);
     toast('Protokoll abgeschlossen');
   };
@@ -27,6 +38,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
   return (
     <div className="ed">
       <div className="ed-scroll" style={{ background: 'var(--color-bg)' }}>
+        {closed && <Versand k={k} projekt={projekt} settings={settings} />}
         {!closed && !settings.unterschrift && !k.ing && (
           <div className="hint-bar">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
@@ -39,7 +51,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
         <ProtokollBlatt
           k={k}
           p={projekt}
-          settings={settings}
+          settings={closed && k.abschluss ? { ...settings, ...k.abschluss } : settings}
           sign={
             closed
               ? undefined
@@ -109,5 +121,94 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
         </div>
       )}
     </div>
+  );
+}
+
+/** Abgeschlossen: senden, speichern, ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp. */
+function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; settings: Settings }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = (fn: () => Promise<unknown>) => async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast('Fehler: ' + (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const senden = run(() => sendeProtokoll(k, projekt, settings, toast));
+  const speichern = run(async () => {
+    if ((await shareOrDownload(await protokollPdf(k, projekt, settings), dateiName(k, projekt), { nurDownload: true })) === 'downloaded') toast('PDF gespeichert');
+  });
+  const korrigieren = run(async () => {
+    const rev = await neueRevision(k);
+    toast('«' + rev.bk + '» angelegt. Das Original bleibt unverändert.');
+    navigate({ name: 'kontrolle', id: rev.id });
+  });
+
+  return (
+    <section className="versand" aria-label="Abschluss und Versand">
+      <div style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr)', gap: 16, alignItems: 'center' }}>
+        <span className="versand-ok">✓</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <span style={{ fontSize: 22, fontWeight: 500 }}>Abgeschlossen {fmtTimestamp(k.closedAt)}</span>
+          <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>{dateiName(k, projekt)}</span>
+        </div>
+      </div>
+      {k.sentAt ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="sent-bar">
+            <i className="ph ph-check-circle" style={{ fontSize: 26 }} aria-hidden />
+            Gesendet {fmtTimestamp(k.sentAt)}
+            {settings.email ? ' an ' + settings.email : ''}
+          </div>
+          <div className="mail-preview">
+            <span className="muted">Betreff</span>
+            <span style={{ fontWeight: 500 }}>{mailBetreff(k, projekt)}</span>
+            <span className="muted">Text</span>
+            <span style={{ whiteSpace: 'pre-line' }}>{mailText(k, projekt)}</span>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="versand-grid">
+            <button className="btn btn-primary versand-btn" disabled={busy} onClick={senden}>
+              <span className="versand-btn-title">
+                <i className="ph ph-paper-plane-tilt" aria-hidden />
+                Per Mail an mich senden
+              </span>
+              <span style={{ fontSize: 15, fontWeight: 400 }}>{settings.email ? 'an ' + settings.email : 'Teilen-Menü öffnen'}</span>
+            </button>
+            <button className="btn btn-secondary versand-btn" disabled={busy} onClick={speichern}>
+              <span className="versand-btn-title">
+                <i className="ph ph-download-simple" aria-hidden />
+                PDF speichern
+              </span>
+              <span style={{ fontSize: 15, fontWeight: 400 }}>In «Downloads» bzw. «Eigene Dateien»</span>
+            </button>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
+            Öffnet das Teilen-Menü von Android. Dort dich selbst als Direktziel oder die Mail-App wählen. Ohne Netz bleibt die Mail im Postausgang und wird später gesendet.
+            {!settings.email && ' Tipp: Eigene Adresse unter Einstellungen → «Mail an mich einrichten» eintragen.'}
+          </p>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--color-divider)' }}>
+        {k.sentAt && (
+          <button className="btn btn-secondary btn-48" disabled={busy} onClick={senden}>
+            Erneut senden
+          </button>
+        )}
+        <button className="btn btn-ghost btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
+          PDF ansehen
+        </button>
+        <button className="btn btn-ghost btn-48" disabled={busy} onClick={korrigieren}>
+          Korrigieren (Rev. {revOf(k.bk) + 1})
+        </button>
+      </div>
+    </section>
   );
 }

@@ -2,11 +2,11 @@
 // Nur so lässt sich ein PDF als Anhang an eine Mail-App übergeben – mailto: kann keine Anhänge.
 // Fallback (z.B. am PC): Datei herunterladen.
 
-export async function shareOrDownload(file: File, title?: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
+export async function shareOrDownload(file: File, title?: string, o: { text?: string; nurDownload?: boolean } = {}): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) {
+  if (!o.nurDownload && nav.share && nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title: title ?? file.name });
+      await nav.share({ files: [file], title: title ?? file.name, ...(o.text ? { text: o.text } : {}) });
       return 'shared';
     } catch (e) {
       if ((e as DOMException).name === 'AbortError') return 'cancelled';
@@ -31,4 +31,14 @@ export function pickFile(accept: string): Promise<File | null> {
     input.onchange = () => resolve(input.files?.[0] ?? null);
     input.click();
   });
+}
+
+/** Text in die Zwischenablage. Liefert false, wenn der Browser es nicht erlaubt. */
+export async function kopieren(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }

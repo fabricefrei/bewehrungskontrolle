@@ -359,6 +359,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
           </>
         )}
         <div style={{ flex: 1 }} />
+        <button className="btn btn-secondary" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+          Vorschau
+        </button>
         <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
           Protokoll abschliessen
         </button>

@@ -6,11 +6,11 @@ export type Route =
   | { name: 'projekt'; id: string; settings?: boolean }
   | { name: 'kontrolle'; id: string; view?: KontrollView }
   | { name: 'maengel' }
-  | { name: 'einstellungen'; unterschrift?: boolean };
+  | { name: 'einstellungen'; unterschrift?: boolean; mail?: boolean };
 
 /** Editor (Standard), Durchsicht mit Unterschriftsfeldern, Unterschrift Ingenieur bzw. Polier */
-export type KontrollView = 'durchsicht' | 'sign-ing' | 'sign-unt';
-const VIEW_PATH: Record<KontrollView, string> = { durchsicht: 'durchsicht', 'sign-ing': 'unterschrift/ing', 'sign-unt': 'unterschrift/unt' };
+export type KontrollView = 'durchsicht' | 'sign-ing' | 'sign-unt' | 'pdf';
+const VIEW_PATH: Record<KontrollView, string> = { durchsicht: 'durchsicht', pdf: 'pdf', 'sign-ing': 'unterschrift/ing', 'sign-unt': 'unterschrift/unt' };
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -26,7 +26,7 @@ export function parseHash(hash: string): Route {
     case 'maengel':
       return { name: 'maengel' };
     case 'einstellungen':
-      return parts[1] === 'unterschrift' ? { name: 'einstellungen', unterschrift: true } : { name: 'einstellungen' };
+      return parts[1] === 'unterschrift' ? { name: 'einstellungen', unterschrift: true } : parts[1] === 'mail' ? { name: 'einstellungen', mail: true } : { name: 'einstellungen' };
     default:
       return { name: 'projekte' };
   }
@@ -41,7 +41,7 @@ export function href(r: Route): string {
     case 'projekte':
       return '#/';
     case 'einstellungen':
-      return r.unterschrift ? '#/einstellungen/unterschrift' : '#/einstellungen';
+      return r.unterschrift ? '#/einstellungen/unterschrift' : r.mail ? '#/einstellungen/mail' : '#/einstellungen';
     default:
       return `#/${r.name}`;
   }

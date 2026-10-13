@@ -70,3 +70,32 @@ export async function requestPersistence(): Promise<boolean> {
     return false;
   }
 }
+
+/** Revisionsnummer aus der Protokollnummer, z.B. «P1002-BK-014 Rev. 2» → 2 */
+export const revOf = (bk: string) => Number(/ Rev\. (\d+)$/.exec(bk)?.[1] ?? 0);
+export const bkBasis = (bk: string) => bk.replace(/ Rev\. \d+$/, '');
+
+/** Korrektur eines abgeschlossenen Protokolls: neue Revision als Entwurf, ohne Unterschriften. Das Original bleibt erhalten. */
+export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
+  const basis = bkBasis(k.bk);
+  const alle = await db.kontrollen.where('bk').startsWith(basis).toArray();
+  const n = Math.max(0, ...alle.filter((x) => bkBasis(x.bk) === basis).map((x) => revOf(x.bk))) + 1;
+  const now = Date.now();
+  const rev: Kontrolle = {
+    ...k,
+    id: uid(),
+    bk: basis + ' Rev. ' + n,
+    status: 'entwurf',
+    revVon: k.id,
+    ing: undefined,
+    unt: undefined,
+    bis: undefined,
+    closedAt: undefined,
+    sentAt: undefined,
+    abschluss: undefined,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.kontrollen.add(rev);
+  return rev;
+}

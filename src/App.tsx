@@ -8,6 +8,8 @@ import { ProjektScreen } from './screens/ProjektScreen';
 import { KontrolleScreen } from './screens/KontrolleScreen';
 import { DurchsichtScreen } from './screens/DurchsichtScreen';
 import { UnterschriftScreen } from './screens/UnterschriftScreen';
+import { PdfScreen } from './screens/PdfScreen';
+import { MailScreen } from './screens/MailScreen';
 import { MaengelScreen } from './screens/MaengelScreen';
 import { EinstellungenScreen } from './screens/EinstellungenScreen';
 
@@ -30,8 +32,11 @@ export default function App() {
   const route = useRoute();
   const online = useOnline();
   const settings = useLiveQuery(() => db.settings.get('settings'), []) ?? DEFAULT_SETTINGS;
-  const projekt = useLiveQuery(() => (route.name === 'projekt' ? db.projekte.get(route.id) : undefined), [route]);
-  const kontrolle = useLiveQuery(() => (route.name === 'kontrolle' ? db.kontrollen.get(route.id) : undefined), [route]);
+  const projektQ = useLiveQuery(() => (route.name === 'projekt' ? db.projekte.get(route.id) : undefined), [route]);
+  const projekt = route.name === 'projekt' && projektQ?.id === route.id ? projektQ : undefined;
+  const kontrolleQ = useLiveQuery(() => (route.name === 'kontrolle' ? db.kontrollen.get(route.id) : undefined), [route]);
+  // useLiveQuery liefert beim Wechsel kurz noch das vorherige Ergebnis: nur die Kontrolle der aktuellen Route verwenden
+  const kontrolle = route.name === 'kontrolle' && kontrolleQ?.id === route.id ? kontrolleQ : undefined;
   const kProjekt = useLiveQuery(() => (kontrolle ? db.projekte.get(kontrolle.projektId) : undefined), [kontrolle?.projektId]);
 
   useEffect(() => applyTheme(settings.mode), [settings.mode]);
@@ -58,13 +63,17 @@ export default function App() {
     case 'kontrolle': {
       const closed = kontrolle?.status === 'abgeschlossen';
       // Abgeschlossene Protokolle sind schreibgeschützt: immer die Durchsicht zeigen
-      const view = closed ? 'durchsicht' : route.view;
+      const view = closed && route.view !== 'pdf' ? 'durchsicht' : route.view;
       const editor: Route = { name: 'kontrolle', id: route.id };
       const projektBack: [Route, string] = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
       title = kontrolle?.bk ?? '';
       back = projektBack;
       if (!kontrolle) break;
-      if (view === 'durchsicht') {
+      if (view === 'pdf') {
+        title = 'PDF-Vorschau';
+        back = closed ? [editor, 'Protokoll'] : [editor, 'Bearbeiten'];
+        body = <PdfScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
+      } else if (view === 'durchsicht') {
         if (!closed) {
           title = 'Durchsicht und Unterschrift';
           back = [editor, 'Protokoll'];
@@ -86,6 +95,12 @@ export default function App() {
         title = 'Unterschrift hinterlegen';
         back = [{ name: 'einstellungen' }, 'Einstellungen'];
         body = <UnterschriftScreen wer="hinterlegen" settings={settings} />;
+        break;
+      }
+      if (route.mail) {
+        title = 'Mail an mich einrichten';
+        back = [{ name: 'einstellungen' }, 'Einstellungen'];
+        body = <MailScreen settings={settings} />;
         break;
       }
       title = 'Einstellungen';
