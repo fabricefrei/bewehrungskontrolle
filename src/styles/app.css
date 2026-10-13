@@ -1,0 +1,350 @@
+/* App-weite Stile, abgeleitet aus dem Prototyp. Tokens: nocturne.css + themes.ts */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-bg);
+  color: var(--color-text);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+h3 {
+  margin: 0;
+  font-size: 22px;
+}
+button {
+  touch-action: manipulation;
+}
+.btn {
+  border-width: var(--bw);
+}
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  min-height: 68px;
+  border-bottom: var(--bw) solid var(--color-divider);
+}
+.topbar-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 15px;
+}
+.ph-i {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.btn-48 {
+  height: 48px;
+  font-size: 15px;
+  gap: 8px;
+}
+.btn-sq {
+  height: 48px;
+  width: 48px;
+  padding: 0;
+  font-size: 22px;
+}
+.btn-big {
+  height: 56px;
+  padding: 0 20px;
+  font-size: 18px;
+  justify-content: flex-start;
+}
+.btn-danger {
+  color: var(--bad-ink);
+}
+
+.tabbar {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: var(--bw) solid var(--color-divider);
+  background: var(--color-bg);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tab {
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 24px;
+  border: 0;
+  border-top: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tab + .tab {
+  border-left: 1px solid var(--color-divider);
+}
+.tab.active {
+  border-top-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+.tab i {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.card-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 96px;
+  padding: 0 16px 0 0;
+  border: max(1px, var(--card-bw)) solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.card-row:hover {
+  border-color: var(--color-accent);
+}
+.card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  min-height: 96px;
+  padding: 16px 0 16px 20px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pill {
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.pill-sel {
+  background: var(--sel-bg);
+  color: var(--color-accent);
+}
+.pill-warn {
+  background: var(--offline-bg);
+  color: var(--on-fill);
+  font-weight: 500;
+}
+.pill-badge {
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: var(--bw) solid var(--color-divider);
+}
+.list-item {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--color-divider);
+}
+.list-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 0;
+}
+.list-menu {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 0 16px;
+}
+.plain-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field > label,
+.field-label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.input.big {
+  min-height: 52px;
+  font-size: 17px;
+  padding: 8px 12px;
+  background: var(--field-bg);
+  border-width: var(--field-bw);
+}
+.input.mid {
+  min-height: 48px;
+  font-size: 16px;
+  padding: 6px 12px;
+  background: var(--field-bg);
+  border-width: var(--field-bw);
+}
+textarea.input.big {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.toggle2 {
+  display: grid;
+  grid-template-columns: repeat(2, 80px);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.toggle2 button {
+  height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.toggle2 button + button {
+  border-left: 1px solid var(--color-divider);
+}
+.toggle2 button.on {
+  background: var(--sel-bg);
+  color: var(--color-accent);
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.setting-row strong {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  max-width: 760px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: var(--card-bw) solid var(--color-divider);
+}
+.hr {
+  height: 1px;
+  background: var(--color-divider);
+}
+.x-btn {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.dialog-backdrop {
+  z-index: 30;
+}
+.dialog.big {
+  width: min(640px, 100%);
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  gap: 22px;
+  padding: 32px;
+}
+.dialog.big .dialog-title {
+  font-size: 28px;
+}
+
+.toast {
+  position: fixed;
+  z-index: 50;
+  left: 24px;
+  bottom: 104px;
+  max-width: calc(100% - 48px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  min-height: 56px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  font-size: 16px;
+}
+.toast button {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-bg);
+  background: transparent;
+  color: var(--color-bg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}

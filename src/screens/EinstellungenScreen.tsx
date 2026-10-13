@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { exportAll, importFile } from '../data/backup';
+import { requestPersistence, updateSettings } from '../data/db';
+import type { Mode, Settings } from '../data/model';
+import { fmtTimestamp } from '../lib/format';
+import { pickFile, shareOrDownload } from '../lib/share';
+import { useToast } from '../ui/Toast';
+
+const PROFIL: [keyof Settings, string][] = [
+  ['name', 'Name'],
+  ['funktion', 'Funktion'],
+  ['kuerzel', 'Kürzel'],
+  ['email', 'Eigene E-Mail-Adresse (Empfänger)'],
+];
+const FIRMA: [keyof Settings, string][] = [
+  ['firma', 'Firmenname'],
+  ['adresse', 'Adresse (PDF-Fusszeile)'],
+];
+const MODES: [Mode, string, string][] = [
+  ['dunkel', 'Dunkel', 'Standard, blendarm'],
+  ['hell', 'Hell', 'Helle Umgebung'],
+  ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
+];
+
+export function EinstellungenScreen({ settings }: { settings: Settings }) {
+  const toast = useToast();
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  useEffect(() => {
+    navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(false));
+  }, []);
+
+  const set = (k: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => updateSettings({ [k]: e.target.value });
+
+  const doExport = async () => {
+    const r = await shareOrDownload(await exportAll(), 'Sicherung Baukontrolle');
+    if (r === 'cancelled') return;
+    await updateSettings({ lastBackup: Date.now() });
+    toast('Sicherung exportiert');
+  };
+  const doImport = async () => {
+    const f = await pickFile('application/json,.json');
+    if (!f) return;
+    try {
+      const r = await importFile(f);
+      toast(`Importiert: ${r.projekte} Projekt(e), ${r.kontrollen} Protokoll(e)`);
+    } catch (e) {
+      toast('Import fehlgeschlagen: ' + (e as Error).message);
+    }
+  };
+
+  return (
+    <div className="content" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '36px 32px', alignContent: 'start' }}>
+      <Section title="Profil">
+        {PROFIL.map(([k, label]) => (
+          <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
+        ))}
+      </Section>
+
+      <Section title="Firma">
+        {FIRMA.map(([k, label]) => (
+          <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
+        ))}
+        <div className="field">
+          <label htmlFor="st-hinweis">Haftungshinweis</label>
+          <textarea id="st-hinweis" className="input big" value={settings.hinweis} onChange={set('hinweis')} />
+        </div>
+      </Section>
+
+      <Section title="Sicherung">
+        <p className="muted small" style={{ margin: 0 }}>
+          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner.
+          {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doExport}>
+            Sicherung exportieren
+          </button>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doImport}>
+            Sicherung importieren
+          </button>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {persisted ? (
+            <span className="pill" style={{ background: 'var(--ok-bg)', color: 'var(--ok-ink)', fontWeight: 500 }}>
+              ✓ Speicher geschützt
+            </span>
+          ) : (
+            <>
+              <span className="pill pill-warn">Speicher nicht geschützt</span>
+              <button
+                className="btn btn-ghost btn-48"
+                onClick={async () => {
+                  const ok = await requestPersistence();
+                  setPersisted(ok);
+                  toast(ok ? 'Speicher ist jetzt geschützt' : 'Nicht möglich – App zuerst auf dem Startbildschirm installieren');
+                }}
+              >
+                Schützen
+              </button>
+            </>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Darstellung" wide>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+          {MODES.map(([id, label, desc]) => {
+            const on = settings.mode === id;
+            return (
+              <button
+                key={id}
+                onClick={() => updateSettings({ mode: id })}
+                aria-pressed={on}
+                style={{
+                  minHeight: 96,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '14px 16px',
+                  border: `${on ? '2px' : '1px'} solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`,
+                  background: 'var(--field-bg)',
+                  color: 'var(--color-text)',
+                  font: 'inherit',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <span style={{ fontSize: 19, fontWeight: 500 }}>{label}</span>
+                <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8, fontSize: 14 }}>
+                  <span className="muted">{desc}</span>
+                  <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{on ? '● Aktiv' : ''}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function Section({ title, wide, children }: { title: string; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 14, gridColumn: wide ? '1 / -1' : undefined }}>
+      <h3 style={{ paddingBottom: 10, borderBottom: 'var(--bw) solid var(--color-divider)' }}>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: React.ChangeEventHandler<HTMLInputElement>; type?: string }) {
+  const id = 'st-' + label.replace(/\W+/g, '-');
+  return (
+    <div className="field">
+      <label htmlFor={id} style={{ fontWeight: 500 }}>
+        {label}
+      </label>
+      <input id={id} className="input big" type={type} value={value} onChange={onChange} />
+    </div>
+  );
+}

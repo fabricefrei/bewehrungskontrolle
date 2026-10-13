@@ -1,0 +1,36 @@
+# Baukontrolle – Projektnotizen
+
+PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stift), Versand des Protokolls als PDF per Mail an sich selbst. Sprache der App: Deutsch (Schweiz, «ss» statt «ß»).
+
+## Grundsätze
+
+- **Kein Backend.** Alle Daten liegen lokal in IndexedDB (Dexie). Sicherung über JSON-Export/-Import (Einstellungen → Sicherung).
+- **Offline zuerst.** Alles (Schriften, Icons) wird lokal gebündelt, kein CDN. Service Worker via `vite-plugin-pwa`.
+- **Versand über das Android-Teilen-Menü** (`navigator.share({ files })`). `mailto:` kann keine Anhänge. Fallback am PC: Download.
+- **Datenschutz:** keine Tracker, keine externen Dienste. Spracheingabe über die Tastatur des Geräts (z.B. FUTO Keyboard), nicht über die Web Speech API.
+- **Design-Vorlage:** `design/Baukontrolle_Prototyp.html` (Claude Design, gebündelt). Screens dort: kontrollen, neu, editor, signieren, unterschreiben, abschliessen, pdf, maengel, einstellungen, mail. Die Inhalte (Checkliste, Massnahmen, Texte) stehen in `src/data/catalog.ts`.
+- Touch-Ziele mindestens 48 px. Drei Farbmodi: Dunkel, Hell, Sonnenlicht (`src/styles/themes.ts`).
+
+## Struktur
+
+- `src/data/` – Modell (`model.ts`), Datenbank (`db.ts`), Vorlageninhalte (`catalog.ts`), Sicherung (`backup.ts`)
+- `src/screens/` – ein Screen pro Datei
+- `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert), Toast, Toggle
+- `src/lib/` – Formatierung, Teilen/Download
+- `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`
+
+## Befehle
+
+- `npm run dev` – Entwicklungsserver
+- `npm run build` – Typprüfung + Build nach `dist/`
+- `npm run lint`
+
+## Stand / Roadmap
+
+1. ✅ Grundgerüst: PWA, Speicher, Projekte (anlegen, bearbeiten, sortieren, exportieren, importieren, löschen), Kontrolle starten/vorbereiten, Entwürfe/Abgeschlossen-Listen, Häufige Mängel, Einstellungen, Sicherung
+2. ⬜ Protokoll-Editor: Blöcke (Kopf, Projektdaten, Plan, Datum/Zeit mit Witterung, Checkliste, Kontrollbemerkungen, Beurteilung + Massnahme, Pendenzen, Hinweis, Visum, Ablage), Block-Navigation, Layouts (einspaltig/geteilt/fokus)
+3. ⬜ Unterschriften (Stift, Pointer Events) – Ingenieur hinterlegt, Unternehmer/Polier vor Ort
+4. ⬜ PDF-Erzeugung im Browser (pdf-lib) + PDF-Vorschau
+5. ⬜ Abschliessen und senden (Teilen-Menü), «Mail an mich einrichten», Revisionen (Rev. 1, …)
+6. ⬜ Optional: Fotos, Freitext/Skizze-Blöcke, Logo-Upload, Icon-Font auf genutzte Icons reduzieren
+7. ⬜ Hosting (privates Repo → Cloudflare Pages oder Netlify) und Test auf dem Tablet
