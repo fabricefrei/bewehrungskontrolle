@@ -17,7 +17,7 @@ describe('Fotos', () => {
     expect(fotoStand([{}, {}], 30, false)).toBe('2 Fotos · nicht gesichert');
     expect(fotoStand([{ gesichertAt: am }, {}], 30, false)).toBe('2 Fotos · 1 nicht gesichert');
     expect(fotoStand(Array(12).fill({ gesichertAt: am }), 30, false)).toBe('12 Fotos · werden am 15.11. gelöscht');
-    expect(fotoStand([{ gesichertAt: am }], 30, true)).toBe('1 Foto · gesichert, werden behalten');
+    expect(fotoStand([{ gesichertAt: am }], 30, true)).toBe('1 Foto · gesichert, werden nicht gelöscht');
     expect(fotoStand([{ gesichertAt: am }], 0, false)).toBe('1 Foto · gesichert');
   });
   it('Grösse in MB', () => {

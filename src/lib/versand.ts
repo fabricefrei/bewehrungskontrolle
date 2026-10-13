@@ -64,11 +64,3 @@ export async function sendeProtokoll(k: Kontrolle, p: Projekt | undefined, s: Se
   toast(s.email ? 'Gesendet an ' + s.email : 'Geteilt');
   return true;
 }
-
-/** Speichern (Download): Protokoll als PDF, Fotos als ZIP */
-export async function speichereDateien(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void, a: Auswahl) {
-  const d = await dateien(k, p, s, a);
-  await shareOrDownload(d.speichern, undefined, { nurDownload: true });
-  if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
-  toast(d.speichern.length > 1 ? 'Dateien gespeichert' : a.pdf ? 'PDF gespeichert' : 'Fotos gespeichert');
-}

@@ -154,7 +154,7 @@ await page.waitForFunction(() => document.querySelector('.topbar-title')?.textCo
 expect((await page.locator('.blatt').count()) === 0, 'Abschluss-Screen zeigt Blatt');
 await page.screenshot({ path: out + '/app/51-abschliessen.png' });
 step('Nach dem Abschliessen: Screen «Abschliessen und senden» ohne Blatt');
-await page.getByRole('button', { name: /Per Mail an mich senden/ }).click();
+await page.getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/^Gesendet \d/).waitFor();
 const sh = await page.evaluate(() => window.__shares.at(-1));
 expect(!sh.text.includes('Pendenz'), 'Mailtext mit Pendenzen');

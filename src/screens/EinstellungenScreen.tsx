@@ -341,7 +341,7 @@ function Speicher({ settings }: { settings: Settings }) {
             {k && (
               <label className="auswahl-zeile" style={{ flex: 1, minHeight: 48, border: 0, padding: 0 }}>
                 <input type="checkbox" checked={behalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
-                <span>Behalten</span>
+                <span>Nicht löschen</span>
               </label>
             )}
             {frage === g ? (

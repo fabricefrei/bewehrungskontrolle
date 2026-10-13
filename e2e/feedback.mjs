@@ -91,7 +91,7 @@ const neueKontrolle = async (objekt, bauteil) => {
   await page.locator('#nk-obj').selectOption(objekt);
   await page.locator('#nk-bt').fill(bauteil);
   await page.getByRole('button', { name: 'Kontrolle starten' }).click();
-  await page.getByText(/Punkten geprüft/).waitFor();
+  await page.locator('.ed-bar').waitFor();
 };
 await neueKontrolle('Haus 8', 'Decke 1.OG');
 await page.getByRole('button', { name: 'Regen' }).click();
@@ -197,6 +197,12 @@ const v = page.locator('.versand');
 const pdfBox = v.getByRole('checkbox', { name: /Protokoll \(PDF\)/ });
 const fotoBox = v.getByRole('checkbox', { name: /Fotos \(ZIP\)/ });
 expect((await pdfBox.isChecked()) && !(await fotoBox.isChecked()), 'Standard: nur Protokoll');
+const knoepfe = (await v.locator('.versand-btn .versand-btn-title').allInnerTexts()).map((t) => t.trim());
+expect(knoepfe.join() === 'Senden,Später senden', 'Versand-Knöpfe: ' + knoepfe);
+expect((await v.getByRole('button', { name: /Speichern/ }).count()) === 0, 'Speichern noch vorhanden');
+await v.getByRole('checkbox', { name: /Fotos nicht löschen/ }).click();
+await page.waitForFunction(() => [...document.querySelectorAll('.auswahl-unter input')].some((i) => i.checked));
+await v.getByRole('checkbox', { name: /Fotos nicht löschen/ }).click();
 await v.getByText('2 Fotos · nicht gesichert').waitFor();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await page.screenshot({ path: out + '/feedback/versand.png' });
@@ -207,9 +213,9 @@ await v.getByRole('button', { name: /Komprimiert/ }).click();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await pdfBox.uncheck();
 await fotoBox.uncheck();
-expect(await v.getByRole('button', { name: /Per Mail an mich senden/ }).isDisabled(), 'Senden ohne Auswahl möglich');
+expect(await v.getByRole('button', { name: /^Senden/ }).isDisabled(), 'Senden ohne Auswahl möglich');
 await pdfBox.check();
-step('11: Auswahl mit Häkchen (Standard nur Protokoll), Fotos komprimiert/Original, Grösse der Auswahl');
+step('11: Nur «Senden» und «Später senden»; «Fotos nicht löschen»; Auswahl mit Häkchen (Standard nur Protokoll), Fotos komprimiert/Original, Grösse der Auswahl');
 
 // 10: Später senden → zurück zum Projekt, Liste «Zu senden»
 await v.getByRole('button', { name: 'Später senden' }).click();
@@ -235,7 +241,7 @@ step('1: «Zum Projekt» im Abschluss-Screen, dann «Projekte» → Projektliste
 // 11: Senden mit Fotos: PDF + ZIP, Namen wie das Protokoll ohne Datum, durchnummeriert
 await zs.getByText('Decke 1.OG').click();
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
-await page.locator('.versand').getByRole('button', { name: /Per Mail an mich senden/ }).click();
+await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/^Gesendet \d/).waitFor();
 let sh = await lastShare();
 const stamm = 'Linden_Haus 8_Decke 1.OG';
@@ -256,14 +262,6 @@ sh = await lastShare();
 expect(sh.files.map((f) => f.name).slice(1).join() === stamm + '_01.jpg,' + stamm + '_02.jpg', 'Einzeln: ' + sh.files.map((f) => f.name));
 expect(sh.files[1].size === readFileSync(HERE + 'foto1.jpg').length, 'Original nicht unverändert: ' + sh.files[1].size);
 step('11: Kann das Gerät kein ZIP teilen, gehen die Fotos einzeln; «Originalgrösse» = unveränderte Datei');
-// Speichern: PDF + ZIP als Download
-const downloads = [];
-page.on('download', (d) => downloads.push(d.suggestedFilename()));
-await page.locator('.versand').getByRole('button', { name: 'Speichern' }).click();
-await page.getByText('Dateien gespeichert').waitFor();
-await page.waitForTimeout(800);
-expect(downloads.some((n) => n.endsWith('_Fotos.zip')) && downloads.some((n) => n.endsWith('.pdf')), 'Downloads: ' + downloads);
-step('11: Speichern lädt PDF und ZIP herunter');
 
 // Status gesichert, Löschdatum, Behalten, Warnung bei Grösse
 const loesch = new Date(Date.now() + 30 * 86400000);
@@ -274,9 +272,9 @@ await page.getByText('2 Fotos · werden am ' + datum + ' gelöscht').waitFor();
 await page.goto(B + '#/einstellungen');
 const sp = page.locator('.speicher-zeile').first();
 await sp.getByText('P1002-BK-001 · Decke 1.OG').waitFor();
-await sp.getByRole('checkbox', { name: 'Behalten' }).click();
-await sp.getByText('gesichert, werden behalten').waitFor();
-await sp.getByRole('checkbox', { name: 'Behalten' }).click();
+await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
+await sp.getByText('gesichert, werden nicht gelöscht').waitFor();
+await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
 await sp.getByText(/werden am/).waitFor();
 await page.getByLabel('Warnung bei Mails über (MB)').fill('0.01');
 await page.waitForTimeout(300);
@@ -286,7 +284,7 @@ await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).
 await page.getByRole('alert').getByText('Könnte für eine Mail zu gross sein').waitFor();
 await page.goto(B + '#/einstellungen');
 await page.getByLabel('Warnung bei Mails über (MB)').fill('15');
-step('11: Gesichert → «werden am ' + datum + ' gelöscht» in Versand und Liste; Speicher: Behalten; Warnung über der Mail-Grenze');
+step('11: Gesichert → «werden am ' + datum + ' gelöscht» in Versand und Liste; Speicher: «Nicht löschen»; Warnung über der Mail-Grenze');
 
 // Automatisches Löschen beim Start: gesichert vor 31 Tagen → weg; nicht gesicherte bleiben
 await neueKontrolle('Haus 5', 'Stütze 2');
@@ -336,6 +334,15 @@ expect((await page.locator('[data-block^="fotos-"]').count()) === 0, 'alter Foto
 step('11: Ältere Sicherung: Fotos-Baustein wird zu Fotos der Kontrolle');
 
 await page.setViewportSize({ width: 390, height: 844 });
+await neueKontrolle('Haus 8', 'Handy');
+await page.locator('[data-punkt="u1"]').getByRole('button', { name: 'Anmerkung' }).click();
+expect((await page.locator('[data-punkt="u1"] .bem-umschalter').count()) === 0, 'Handy: Umschalter Text/Stift sichtbar');
+await page.locator('.anfuegen').getByRole('button', { name: 'Freitext' }).click();
+expect((await page.locator('[data-block^="freitext-"] .bem-umschalter').count()) === 0 && (await page.locator('[data-block^="freitext-"] textarea').count()) === 1, 'Handy: Freitext mit Umschalter');
+await page.setViewportSize({ width: 820, height: 1180 });
+expect((await page.locator('[data-punkt="u1"] .bem-umschalter').count()) === 1, 'Tablet: Umschalter fehlt');
+await page.setViewportSize({ width: 390, height: 844 });
+step('Handy: kein Umschalter Text/Stift (Anmerkung, Freitext), am Tablet weiterhin');
 await page.goto(erste);
 await page.locator('.versand').waitFor();
 await page.screenshot({ path: out + '/feedback/versand-handy.png', fullPage: true });

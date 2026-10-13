@@ -67,13 +67,13 @@ export function fotoStand(fotos: Pick<FotoDatei, 'gesichertAt'>[], frist: number
   const anzahl = fotos.length === 1 ? '1 Foto' : fotos.length + ' Fotos';
   const offen = fotos.filter((f) => !f.gesichertAt).length;
   if (offen) return anzahl + ' · ' + (offen === fotos.length ? 'nicht gesichert' : offen + ' nicht gesichert');
-  if (behalten) return anzahl + ' · gesichert, werden behalten';
+  if (behalten) return anzahl + ' · gesichert, werden nicht gelöscht';
   const daten = fotos.map((f) => loeschDatum(f, frist, false)).filter((x): x is number => x != null);
   if (!daten.length) return anzahl + ' · gesichert';
   return anzahl + ' · ' + (fotos.length === 1 ? 'wird' : 'werden') + ' am ' + kurzDatum(Math.min(...daten)) + ' gelöscht';
 }
 
-/** «Fotos behalten» für alle Fassungen einer Kontrolle (Revisionen teilen sich die Fotos) */
+/** «Fotos nicht löschen» für alle Fassungen einer Kontrolle (Revisionen teilen sich die Fotos) */
 export async function behaltenSetzen(k: Pick<Kontrolle, 'id' | 'fotoGruppe'>, behalten: boolean) {
   const g = fotoGruppe(k);
   await db.kontrollen.filter((x) => fotoGruppe(x) === g).modify({ fotosBehalten: behalten });

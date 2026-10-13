@@ -6,7 +6,7 @@ import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtTimestamp } from '../lib/format';
 import { dateiName } from '../data/editor';
 import { bkBasis, neueRevision, revOf } from '../data/db';
-import { sendeProtokoll, speichereDateien, type Auswahl } from '../lib/versand';
+import { sendeProtokoll, type Auswahl } from '../lib/versand';
 import { behaltenSetzen, fotoFrist, fotoStand, fotosVon, komprimieren, mailGrenze, mb } from '../lib/fotos';
 import { protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
@@ -170,7 +170,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
 }
 
 /**
- * Abgeschlossen: senden, speichern, später senden, ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
+ * Abgeschlossen: senden (Teilen-Menü) oder später senden (in der App ablegen), ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
  * Mit Häkchen wählbar: Protokoll (PDF) und Fotos (ZIP). Im Normalfall geht nur das Protokoll.
  */
 function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; settings: Settings }) {
@@ -231,7 +231,6 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
     }
   };
   const senden = run(() => sendeProtokoll(k, projekt, settings, toast, auswahl));
-  const speichern = run(() => speichereDateien(k, projekt, settings, toast, auswahl));
   const korrigieren = run(async () => {
     const rev = await neueRevision(k);
     toast('«' + rev.bk + '» angelegt. Das Original bleibt unverändert.');
@@ -294,6 +293,15 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
                 </button>
               </div>
             )}
+            <label className="auswahl-zeile auswahl-unter">
+              <input type="checkbox" checked={!!k.fotosBehalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span>Fotos nicht löschen</span>
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {fotoFrist(settings) ? 'Sonst werden sie ' + fotoFrist(settings) + ' Tage nach dem Senden gelöscht (Einstellungen → Speicher).' : 'In den Einstellungen ist «nie löschen» gewählt.'}
+                </span>
+              </span>
+            </label>
           </>
         )}
         <div className="auswahl-total">
@@ -304,7 +312,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <div className="auswahl-warnung" role="alert">
             <i className="ph ph-warning" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Könnte für eine Mail zu gross sein (über {grenze} MB). {mitFotos && !original ? 'Weniger Fotos wählen oder speichern statt senden.' : mitFotos ? '«Komprimiert» wählen oder speichern statt senden.' : ''}
+              Könnte für eine Mail zu gross sein (über {grenze} MB). {mitFotos && !original ? 'Weniger Fotos wählen oder über OneDrive teilen.' : mitFotos ? '«Komprimiert» wählen oder über OneDrive teilen.' : ''}
             </span>
           </div>
         )}
@@ -315,36 +323,26 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <button className="btn btn-primary versand-btn" disabled={busy || leer} onClick={senden}>
             <span className="versand-btn-title">
               <i className="ph ph-paper-plane-tilt" aria-hidden />
-              {k.sentAt ? 'Erneut senden' : 'Per Mail an mich senden'}
+              {k.sentAt ? 'Erneut senden' : 'Senden'}
             </span>
-            <span style={{ fontSize: 15, fontWeight: 400 }}>{settings.email ? 'an ' + settings.email : 'Teilen-Menü öffnen'}</span>
+            <span style={{ fontSize: 15, fontWeight: 400 }}>Teilen-Menü: Outlook, OneDrive, Mail …</span>
           </button>
-          <button className="btn btn-secondary versand-btn" disabled={busy || leer} onClick={speichern}>
-            <span className="versand-btn-title">
-              <i className="ph ph-download-simple" aria-hidden />
-              Speichern
-            </span>
-            <span style={{ fontSize: 15, fontWeight: 400 }}>In «Downloads» bzw. «Eigene Dateien»</span>
-          </button>
+          {!k.sentAt && (
+            <button className="btn btn-secondary versand-btn" disabled={busy} onClick={spaeter}>
+              <span className="versand-btn-title">
+                <i className="ph ph-clock" aria-hidden />
+                Später senden
+              </span>
+              <span style={{ fontSize: 15, fontWeight: 400 }}>In der App ablegen, mit den Fotos</span>
+            </button>
+          )}
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
-          Öffnet das Teilen-Menü von Android. Dort dich selbst als Direktziel oder die Mail-App wählen. Ohne Netz bleibt die Mail im Postausgang und wird später gesendet.
-          {!settings.email && ' Tipp: Eigene Adresse unter Einstellungen → «Mail an mich einrichten» eintragen.'}
+          «Senden» öffnet das Teilen-Menü des Geräts. Dort z.B. Outlook, OneDrive oder dich selbst als Direktziel wählen. «Später senden» behält das Protokoll in der App; es steht dann auf der
+          Startseite unter «Zu senden».
         </p>
       </div>
-      {fotos.length > 0 && (
-        <label className="auswahl-zeile" style={{ borderTop: '1px solid var(--color-divider)', paddingTop: 12 }}>
-          <input type="checkbox" checked={!!k.fotosBehalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
-          <span style={{ flex: 1 }}>Fotos behalten (nicht automatisch löschen)</span>
-        </label>
-      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--color-divider)' }}>
-        {!k.sentAt && (
-          <button className="btn btn-secondary btn-48" disabled={busy} onClick={spaeter}>
-            <i className="ph ph-clock" style={{ fontSize: 20 }} aria-hidden />
-            Später senden
-          </button>
-        )}
         <button className="btn btn-ghost btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
           PDF ansehen
         </button>

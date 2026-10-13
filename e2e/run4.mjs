@@ -64,11 +64,11 @@ await page.getByRole('button', { name: 'Bestätigen' }).click();
 await page.getByText('Visa 2/2', { exact: true }).waitFor();
 await page.getByRole('button', { name: 'Abschliessen' }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
-await page.getByRole('button', { name: /Per Mail an mich senden/ }).waitFor();
+await page.getByRole('button', { name: /^Senden/ }).waitFor();
 await page.screenshot({ path: out + '/31-abgeschlossen.png' });
 step('Abgeschlossen: Versandbereich sichtbar');
 
-await page.getByRole('button', { name: /Per Mail an mich senden/ }).click();
+await page.getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/^Gesendet \d/).waitFor();
 sh = await page.evaluate(() => window.__shares[1]);
 expect(sh.files[0].name.match(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/) && sh.files[0].type === 'application/pdf', 'Datei: ' + JSON.stringify(sh.files));
