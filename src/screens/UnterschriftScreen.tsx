@@ -63,9 +63,9 @@ export function UnterschriftScreen(props: Props) {
     <div className="sign-screen">
       <div className="hint-bar only-portrait">
         <i className="ph ph-device-rotate" style={{ fontSize: 22 }} aria-hidden />
-        Querformat empfohlen: Tablet drehen für mehr Platz zum Unterschreiben.
+        <span style={{ flex: 1 }}>Querformat empfohlen: Gerät drehen für mehr Platz zum Unterschreiben.</span>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="sign-kopf">
         <h2 className="sign-title">
           {wer === 'unt' ? 'Unterschrift Polier' : wer === 'ing' ? 'Unterschrift Kontrolle durch' : 'Eigene Unterschrift hinterlegen'}
           {unterzeichner && wer !== 'unt' ? ' – ' + unterzeichner : ''}
@@ -100,7 +100,7 @@ export function UnterschriftScreen(props: Props) {
         <span className="sig-caption">{caption}</span>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="sign-knoepfe">
         {wer === 'unt' && (
           <>
             <button className="btn btn-secondary" onClick={() => ohneUnterschrift('abwesend')} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
@@ -111,6 +111,9 @@ export function UnterschriftScreen(props: Props) {
             </button>
           </>
         )}
+        <button className="btn btn-secondary nur-kompakt" onClick={zurueck} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
+          Abbrechen
+        </button>
         <div style={{ flex: 1 }} />
         <button className="btn btn-secondary" disabled={!anzahl} onClick={() => pad.current?.rueckgaengig()} style={{ height: 56, padding: '0 18px', fontSize: 17, gap: 8 }}>
           <i className="ph ph-arrow-counter-clockwise" style={{ fontSize: 20 }} aria-hidden />

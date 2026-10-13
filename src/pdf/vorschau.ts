@@ -6,11 +6,11 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-/** Rendert alle Seiten als Canvas in den Container. Liefert die Seitenzahl. */
-export async function renderPdf(bytes: Uint8Array, container: HTMLElement, isCancelled: () => boolean): Promise<number> {
+/** Rendert alle Seiten (zoom 2: doppelte Breite, zum seitlichen Scrollen am Handy) als Canvas in den Container. Liefert die Seitenzahl. */
+export async function renderPdf(bytes: Uint8Array, container: HTMLElement, isCancelled: () => boolean, zoom = 1): Promise<number> {
   const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.min(container.clientWidth, 900);
+  const width = Math.min(container.clientWidth, 900) * zoom;
   const canvases: HTMLCanvasElement[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
     if (isCancelled()) break;

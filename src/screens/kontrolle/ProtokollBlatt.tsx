@@ -20,7 +20,7 @@ export interface SignAktionen {
   untEntfernen: () => void;
 }
 
-export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen }) {
+export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen; zoom?: boolean }) {
   const wx = WETTER.find(([id]) => id === k.wetter)?.[1];
   const beton = betonDatumOf(k);
   const zeit = (k.von ?? '') + (k.bis ? '–' + k.bis : '') + ' Uhr';
@@ -41,7 +41,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
   const extras = useMemo(() => extrasFuer(k), [k.bausteine, k.bloecke]);
 
   return (
-    <div className="blatt-wrap">
+    <div className={'blatt-wrap' + (zoom ? ' zoom' : '')}>
       <article className="blatt" aria-label="Protokoll">
         <div className="bl-kopf">
           {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma || 'Firma'}</span>}

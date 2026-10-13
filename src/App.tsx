@@ -114,7 +114,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className={'topbar' + (back ? ' mit-zurueck' : '')}>
         {back && (
           <button className="btn btn-ghost" onClick={goBack} style={{ height: 48, fontSize: 17, padding: '0 10px', gap: 4 }}>
             <i className="ph ph-caret-left" style={{ fontSize: 22 }} aria-hidden />
@@ -125,12 +125,12 @@ export default function App() {
         {!online && (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 'var(--radius-md)', background: 'var(--offline-bg)', color: 'var(--on-fill)', fontSize: 14, fontWeight: 500 }}>
             <i className="ph ph-wifi-slash" style={{ fontSize: 18 }} aria-hidden />
-            Offline
+            <span className="nur-gross">Offline</span>
           </span>
         )}
-        <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+        <span className="muted topbar-status" title="Alles lokal gespeichert" aria-label="gespeichert" role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
           <i className="ph ph-check" style={{ fontSize: 18 }} aria-hidden />
-          gespeichert
+          <span className="nur-gross">gespeichert</span>
         </span>
       </header>
 
@@ -144,7 +144,8 @@ export default function App() {
           </button>
           <button className={'tab' + (tab === 'maengel' ? ' active' : '')} onClick={() => navigate({ name: 'maengel' })}>
             <i className="ph ph-list-checks" aria-hidden />
-            Häufige Mängel
+            <span className="nur-gross">Häufige Mängel</span>
+            <span className="nur-handy">Mängel</span>
           </button>
           <button className={'tab' + (tab === 'einstellungen' ? ' active' : '')} onClick={() => navigate({ name: 'einstellungen' })}>
             <i className="ph ph-sliders-horizontal" aria-hidden />

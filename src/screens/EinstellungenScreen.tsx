@@ -25,7 +25,7 @@ const MODES: [Mode, string, string][] = [
 ];
 const LAYOUTS: [EditorLayout, string, string][] = [
   ['einspaltig', 'Einspaltig', 'Alle Blöcke untereinander, Sprungliste bei Bedarf'],
-  ['geteilt', 'Geteilt', 'Sprungliste immer links sichtbar'],
+  ['geteilt', 'Geteilt', 'Sprungliste immer links sichtbar (am Handy einspaltig)'],
   ['fokus', 'Fokus', 'Ein Block aufs Mal, mit Zurück und Weiter'],
 ];
 
@@ -153,7 +153,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
 
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
-          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner.
+          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren.
           {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

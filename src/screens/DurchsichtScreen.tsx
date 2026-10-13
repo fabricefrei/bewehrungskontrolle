@@ -11,6 +11,7 @@ import { protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { ProtokollBlatt } from './kontrolle/ProtokollBlatt';
+import { ZoomUmschalter } from '../ui/ZoomUmschalter';
 
 // Durchsicht mit dem Polier und Unterschriften. Vorlage: Screen «signieren» im Prototyp.
 // Abgeschlossene Protokolle werden hier schreibgeschützt angezeigt.
@@ -18,6 +19,7 @@ import { ProtokollBlatt } from './kontrolle/ProtokollBlatt';
 export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [zoom, setZoom] = useState(false);
   const closed = k.status === 'abgeschlossen';
   const visa = visaAnzahl(k);
   const upd = (patch: Partial<Kontrolle>) => db.kontrollen.update(k.id, { ...patch, updatedAt: Date.now() });
@@ -48,7 +50,9 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             </button>
           </div>
         )}
+        <ZoomUmschalter zoom={zoom} setZoom={setZoom} />
         <ProtokollBlatt
+          zoom={zoom}
           k={k}
           p={projekt}
           settings={closed && k.abschluss ? { ...settings, ...k.abschluss } : settings}
@@ -77,7 +81,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
       <div className="ed-foot">
         {closed ? (
           <>
-            <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 16 }}>
+            <span className="nur-gross" style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 16 }}>
               <i className="ph ph-lock-simple" style={{ fontSize: 22 }} aria-hidden />
               Abgeschlossen {fmtTimestamp(k.closedAt)} · schreibgeschützt
             </span>
@@ -89,10 +93,11 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
           <>
             <button className="btn btn-secondary" onClick={() => goBack({ name: 'kontrolle', id: k.id })} style={{ height: 56, padding: '0 18px', gap: 8, fontSize: 17 }}>
               <i className="ph ph-pencil-simple" style={{ fontSize: 20 }} aria-hidden />
-              Zurück zur Bearbeitung
+              <span className="nur-gross">Zurück zur Bearbeitung</span>
+              <span className="nur-handy">Bearbeiten</span>
             </button>
-            <div style={{ flex: 1 }} />
-            <span className="muted" style={{ fontSize: 15 }}>
+            <div className="foot-spacer" style={{ flex: 1 }} />
+            <span className="muted" style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
               Visa {visa}/2
             </span>
             <button className="btn btn-primary" disabled={visa < 2} onClick={() => setConfirm(true)} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>

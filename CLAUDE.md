@@ -1,6 +1,6 @@
 # Baukontrolle – Projektnotizen
 
-PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stift), Versand des Protokolls als PDF per Mail an sich selbst. Sprache der App: Deutsch (Schweiz, «ss» statt «ß»).
+PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stift), auch am **Handy** voll bedienbar, Versand des Protokolls als PDF per Mail an sich selbst. Sprache der App: Deutsch (Schweiz, «ss» statt «ß»).
 
 ## Grundsätze
 
@@ -10,6 +10,7 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - **Datenschutz:** keine Tracker, keine externen Dienste. Spracheingabe über die Tastatur des Geräts (z.B. FUTO Keyboard), nicht über die Web Speech API.
 - **Design-Vorlage:** `design/Baukontrolle_Prototyp.html` (Claude Design, gebündelt). Screens dort: kontrollen, neu, editor, signieren, unterschreiben, abschliessen, pdf, maengel, einstellungen, mail. Die Inhalte (Checkliste, Massnahmen, Texte) stehen in `src/data/catalog.ts`.
 - Touch-Ziele mindestens 48 px. Drei Farbmodi: Dunkel, Hell, Sonnenlicht (`src/styles/themes.ts`).
+- **Handy:** Breakpoint `max-width: 600px` (CSS in `app.css`, Hook `useHandy()` in `src/ui/handy.ts`). Kurz-/Langtexte mit `.nur-handy` / `.nur-gross`. Am Handy: Titel in eigener Zeile, Dialoge im Vollbild, Listenknöpfe unter dem Text, Layout «geteilt» wird einspaltig, Blatt und PDF mit «Vergrössern». `max-height: 520px` (Handy quer): Unterschrift im Vollbild. Tablet und Handy haben getrennte Daten (Sicherung exportieren/importieren).
 
 ## Struktur
 

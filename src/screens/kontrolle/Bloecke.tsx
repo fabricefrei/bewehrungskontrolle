@@ -360,7 +360,7 @@ export function ErgBlock({ k, p, upd }: BlockProps) {
                 <span style={{ fontSize: 18, fontWeight: 500, lineHeight: 1.3 }}>{e.short}</span>
               </button>
               {sel && e.id === 'orange' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '0 20px 20px 62px' }}>
+                <div className="erg-massn">
                   <span className="caps muted">Massnahme</span>
                   <div role="radiogroup" aria-label="Massnahme" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {MASSNAHMEN.map((m) => {

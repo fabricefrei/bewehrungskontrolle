@@ -5,6 +5,7 @@ import { STAND_SYM, alleOk, blockStand, bloeckeOf, geprueft, hatMangel, moveBloc
 import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
+import { useHandy } from '../ui/handy';
 import {
   AblageBlock,
   BemBlock,
@@ -93,7 +94,10 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const toast = useToast();
   const [k, upd, flush] = useAutosave(kontrolle, () => toast('Unterschriften entfernt, weil das Protokoll geändert wurde'));
   const signiert = !!(k.ing || k.unt);
-  const layout = settings.layout ?? 'einspaltig';
+  // Am Handy ist für eine feste Sprungliste kein Platz: «geteilt» wird dort einspaltig
+  const handy = useHandy();
+  const gewaehlt = settings.layout ?? 'einspaltig';
+  const layout = handy && gewaehlt === 'geteilt' ? 'einspaltig' : gewaehlt;
   const [navOpen, setNavOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim() }));
@@ -169,9 +173,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     <div className="ed">
       <div className="ed-bar">
         {layout === 'einspaltig' && (
-          <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
+          <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Blöcke" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
             <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
-            Blöcke
+            <span className="nur-gross">Blöcke</span>
           </button>
         )}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -287,7 +291,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                     </div>
                     {st && b.id !== 'zeit' && (
                       <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', color: STAND_SYM[st][2], paddingRight: 4 }}>
-                        {STAND_SYM[st][0]} {STAND_SYM[st][1]}
+                        <span title={STAND_SYM[st][1]}>{STAND_SYM[st][0]}</span> <span className="nur-gross">{STAND_SYM[st][1]}</span>
                       </span>
                     )}
                     {b.id === 'check' && !hatMangel(k) && checked < TOTAL_PUNKTE && (
@@ -404,17 +408,18 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
             <button className="btn btn-secondary" disabled={fi >= sichtbar.length - 1} onClick={() => setFocusIdx(Math.min(sichtbar.length - 1, fi + 1))} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
               Weiter ›
             </button>
-            <span className="muted" style={{ fontSize: 15 }}>
+            <span className="muted nur-gross" style={{ fontSize: 15 }}>
               Block {fi + 1} von {sichtbar.length}
             </span>
           </>
         )}
-        <div style={{ flex: 1 }} />
+        <div className="foot-spacer" style={{ flex: 1 }} />
         <button className="btn btn-secondary" onClick={() => wechsle('pdf')} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
           Vorschau
         </button>
         <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-          Protokoll abschliessen
+          <span className="nur-gross">Protokoll abschliessen</span>
+          <span className="nur-handy">Abschliessen</span>
         </button>
       </div>
 
