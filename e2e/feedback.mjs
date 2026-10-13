@@ -242,7 +242,7 @@ step('1: «Zum Projekt» im Abschluss-Screen, dann «Projekte» → Projektliste
 await zs.getByText('Decke 1.OG').click();
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
-await page.getByText(/^Gesendet \d/).waitFor();
+await page.getByText(/Gesendet \d/).waitFor();
 let sh = await lastShare();
 const stamm = 'Linden_Haus 8_Decke 1.OG';
 expect(sh.files.length === 2 && /^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/.test(sh.files[0].name) && sh.files[1].name === stamm + '_Fotos.zip', 'Dateien: ' + JSON.stringify(sh.files.map((f) => f.name)));
@@ -256,11 +256,29 @@ step('11: Senden mit Fotos: PDF + ' + sh.files[1].name + ' (' + ein.map((e) => e
 await page.evaluate(() => (window.__keinZip = true));
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
 await page.locator('.versand').getByRole('button', { name: 'Originalgrösse' }).click();
-await page.locator('.versand').getByRole('button', { name: /Erneut senden/ }).click();
+const nachSenden = (await page.locator('.versand .versand-btn .versand-btn-title').allInnerTexts()).map((t) => t.trim());
+expect(nachSenden.join() === 'Senden,Später senden', 'Nach dem Senden: ' + nachSenden);
+await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
 await page.waitForFunction(() => window.__shares.length === 2);
 sh = await lastShare();
 expect(sh.files.map((f) => f.name).slice(1).join() === stamm + '_01.jpg,' + stamm + '_02.jpg', 'Einzeln: ' + sh.files.map((f) => f.name));
 expect(sh.files[1].size === readFileSync(HERE + 'foto1.jpg').length, 'Original nicht unverändert: ' + sh.files[1].size);
+// Nach dem Senden bleibt die Ansicht gleich: «Später senden» legt es wieder unter «Zu senden»
+await page.locator('.versand').getByRole('button', { name: /^Später senden/ }).click();
+await page.waitForFunction(() => location.hash === '#/projekt/p1');
+await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByText('zu senden', { exact: true }).waitFor();
+await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByRole('button', { name: 'Nochmals senden' }).click();
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).waitFor();
+await page.goto(B + '#/');
+await page.getByRole('region', { name: 'Zu senden' }).getByText('Decke 1.OG').click();
+await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
+await page.waitForFunction(() => window.__shares.length === 3);
+await page.goto(B + '#/');
+await page.waitForTimeout(400);
+expect((await page.getByRole('region', { name: 'Zu senden' }).count()) === 0, '«Zu senden» nach erneutem Senden nicht leer');
+await page.goto(erste);
+step('Nach dem Senden gleiche Ansicht (Senden, Später senden); «Später senden» legt es wieder unter «Zu senden»; «Nochmals senden» in der Liste öffnet die Ansicht');
 step('11: Kann das Gerät kein ZIP teilen, gehen die Fotos einzeln; «Originalgrösse» = unveränderte Datei');
 
 // Status gesichert, Löschdatum, Behalten, Warnung bei Grösse

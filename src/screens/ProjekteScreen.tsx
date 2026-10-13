@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../data/db';
+import { zuSenden as istZuSenden } from '../data/editor';
 import { exportProjekt, importFile } from '../data/backup';
 import type { Kontrolle, Projekt } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
@@ -64,7 +65,7 @@ export function ProjekteScreen() {
   };
 
   // Abgeschlossen, aber noch nicht gesendet (z.B. auf der Baustelle «Später senden» gewählt)
-  const zuSenden = kontrollen.filter((k) => k.status === 'abgeschlossen' && !k.sentAt).sort((a, b) => (a.closedAt ?? 0) - (b.closedAt ?? 0));
+  const zuSenden = kontrollen.filter(istZuSenden).sort((a, b) => (a.closedAt ?? 0) - (b.closedAt ?? 0));
 
   return (
     <div className="content">
@@ -190,7 +191,7 @@ function ProjektKarte(props: {
   const { p, kontrollen, mode } = props;
   const done = kontrollen.filter((k) => k.status === 'abgeschlossen');
   const drafts = kontrollen.filter((k) => k.status === 'entwurf' || k.status === 'vorbereitet');
-  const unsent = done.filter((k) => !k.sentAt).length;
+  const unsent = done.filter(istZuSenden).length;
   const last = kontrollen
     .map((k) => k.datum)
     .filter(Boolean)

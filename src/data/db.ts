@@ -133,6 +133,7 @@ export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
     bis: undefined,
     closedAt: undefined,
     sentAt: undefined,
+    spaeter: undefined,
     abschluss: undefined,
     createdAt: now,
     updatedAt: now,

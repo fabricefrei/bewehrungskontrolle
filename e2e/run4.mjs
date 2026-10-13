@@ -69,7 +69,7 @@ await page.screenshot({ path: out + '/31-abgeschlossen.png' });
 step('Abgeschlossen: Versandbereich sichtbar');
 
 await page.getByRole('button', { name: /^Senden/ }).click();
-await page.getByText(/^Gesendet \d/).waitFor();
+await page.getByText(/Gesendet \d/).waitFor();
 sh = await page.evaluate(() => window.__shares[1]);
 expect(sh.files[0].name.match(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/) && sh.files[0].type === 'application/pdf', 'Datei: ' + JSON.stringify(sh.files));
 expect(sh.title.startsWith('Baukontrolle Lindenareal 3 – Haus 8 Decke 1.OG – '), 'Betreff: ' + sh.title);
@@ -111,13 +111,14 @@ expect(heads.map((h) => h.replace(/\s+/g, ' ')).join('|') === 'Entwürfe 1|Abges
 step('Korrigieren: Rev. 1 als Entwurf, Original bleibt abgeschlossen');
 
 // Liste: Senden und Als Basis
-const n = await page.evaluate(() => window.__shares.length);
-await page.getByRole('button', { name: 'Erneut senden' }).click();
-await page.waitForFunction((n) => window.__shares.length === n + 1, n);
+await page.getByRole('button', { name: 'Nochmals senden' }).click();
+await page.locator('.versand').getByRole('button', { name: /^Senden/ }).waitFor();
+await page.goBack();
+await page.getByRole('button', { name: 'Weitere Aktionen' }).last().waitFor();
 await page.getByRole('button', { name: 'Weitere Aktionen' }).last().click();
 await page.getByRole('button', { name: 'Als Basis für neue Kontrolle' }).click();
 await page.getByText(/Als Entwurf vorbereitet: P1002-BK-002/).waitFor();
-step('Liste: Erneut senden, Als Basis für neue Kontrolle (P1002-BK-002 vorbereitet)');
+step('Liste: «Nochmals senden» öffnet den Abschluss-Screen; Als Basis für neue Kontrolle (P1002-BK-002 vorbereitet)');
 
 // Offline: Service Worker liefert pdf.js und pdf-lib aus dem Cache
 await page.evaluate(() => navigator.serviceWorker.ready);

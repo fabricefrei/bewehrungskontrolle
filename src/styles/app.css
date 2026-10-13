@@ -1353,6 +1353,15 @@ textarea.input.big {
 .versand-btn-title i {
   font-size: 26px;
 }
+.versand-gesendet {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ok-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
 .sent-bar {
   display: flex;
   align-items: center;
