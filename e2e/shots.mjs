@@ -1,7 +1,8 @@
 import { chromium } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
-const out = process.argv[2], dir = process.argv[3] || 'handy';
+const out = process.argv[2] || HERE + 'out', dir = process.argv[3] || 'handy';
+mkdirSync(out + '/' + dir, { recursive: true });
 const B = process.env.BASE || 'http://localhost:4173/';
 const browser = await chromium.launch({ ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
@@ -40,7 +41,7 @@ await page.getByRole('dialog').getByRole('button', { name: /^Skizze/ }).click();
 await page.locator('[data-block^="skizze-"]').scrollIntoViewIfNeeded(); await check('11-skizze');
 await page.getByRole('button', { name: /^(Protokoll )?abschliessen$/i }).click(); await check('12-abschliessen');
 await page.getByRole('button', { name: /zur Unterschrift/i }).click();
-await page.waitForTimeout(1500); await page.screenshot({ path: out + '/handy3/dbg.png' }); console.log(errors, page.url()); await page.locator('.blatt').waitFor({ timeout: 5000 }); await check('13-durchsicht');
+await page.locator('.blatt').waitFor(); await check('13-durchsicht');
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click(); await check('14-sign');
 await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(300); await check('15-sign-quer');
 await page.setViewportSize({ width: 390, height: 844 });

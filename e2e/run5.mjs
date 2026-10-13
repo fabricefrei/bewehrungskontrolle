@@ -115,7 +115,6 @@ step('Nach Neuladen: Reihenfolge, Text, Skizze (' + skPx + ' Pixel), Fotos vorha
 // Protokollblatt und PDF
 await page.getByRole('button', { name: 'Alles i.O.' }).click().catch(() => {});
 await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.screenshot({ path: out + '/dbg.png' });
 await page.getByRole('button', { name: /zur Unterschrift/i }).click();
 await page.locator('.blatt').first().waitFor();
 expect((await page.locator('.blatt').nth(1).innerText()).includes('Fotos:'), 'Fotos nicht auf der Folgeseite');
