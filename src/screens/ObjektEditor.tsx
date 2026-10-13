@@ -1,5 +1,6 @@
 import type { Objekt } from '../data/model';
 import { SettingRow } from '../ui/Toggle2';
+import { Eingabe } from '../ui/Eingabe';
 
 // Gemeinsamer Teil von «Neues Projekt» und den Projekt-Einstellungen:
 // Plannummer an/aus, Objekte an/aus, Liste Objekte + Poliere.
@@ -40,8 +41,8 @@ export function ObjektEditor({ value, onChange }: { value: ObjektConfig; onChang
           </div>
           {objekte.map((o, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.4fr) 48px', gap: 10, alignItems: 'center' }}>
-              <input className="input mid" value={o.name} onChange={(e) => setRow(i, { name: e.target.value })} aria-label="Objekt" />
-              <input className="input mid" value={o.polier} placeholder="Name Polier" onChange={(e) => setRow(i, { polier: e.target.value })} aria-label="Polier" />
+              <Eingabe className="input mid" value={o.name} onWert={(v) => setRow(i, { name: v })} aria-label="Objekt" />
+              <Eingabe className="input mid" value={o.polier} placeholder="Name Polier" onWert={(v) => setRow(i, { polier: v })} aria-label="Polier" />
               <button className="x-btn" aria-label="Objekt entfernen" onClick={() => del(i)}>
                 ×
               </button>
@@ -58,7 +59,7 @@ export function ObjektEditor({ value, onChange }: { value: ObjektConfig; onChang
           </span>
           {objekte.map((o, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,420px) 48px', gap: 10, alignItems: 'center' }}>
-              <input className="input mid" value={o.polier} placeholder="Name Polier" onChange={(e) => setRow(i, { polier: e.target.value })} aria-label="Polier" />
+              <Eingabe className="input mid" value={o.polier} placeholder="Name Polier" onWert={(v) => setRow(i, { polier: v })} aria-label="Polier" />
               <button className="x-btn" aria-label="Polier entfernen" onClick={() => del(i)}>
                 ×
               </button>

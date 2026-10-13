@@ -7,11 +7,12 @@ Sie sind bewusst einfache Skripte (kein Test-Runner) und brechen beim ersten Feh
 npm run build
 npx vite preview --port 4173 --strictPort &   # App unter http://localhost:4173/
 node e2e/design.mjs        # Designentscheide (wichtigster Lauf)
+node e2e/feedback.mjs      # Punkte aus dem Feedback: Navigation, Dateiname, Blatt, Anmerkungen, Cursor, Später senden, Fotos/ZIP/Löschfrist
 node e2e/run1.mjs          # Editor, Speichern, Sprungliste, Farbmodi
 node e2e/run2.mjs          # Polier folgt Objekt, Ausblenden/Einblenden, Titel
 node e2e/run3.mjs          # Unterschriften (Stift, Handballen, Vertretung, Sperre, Abschluss)
 node e2e/run4.mjs          # PDF, Teilen (gestubbt), Revision, Offline (Service Worker)
-node e2e/run5.mjs          # Bausteine Freitext/Skizze/Fotos, Logo, PDF mit Anhang
+node e2e/run5.mjs          # Bausteine Freitext/Skizze, Fotos (nicht im Protokoll), Logo, PDF
 node e2e/run6.mjs          # Ganzer Ablauf am Handy
 node e2e/shots.mjs         # Screenshots aller Screens am Handy, prüft seitlichen Überlauf
 ```

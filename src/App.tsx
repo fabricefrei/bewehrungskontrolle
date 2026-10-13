@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_SETTINGS, requestPersistence } from './data/db';
+import { db, DEFAULT_SETTINGS, getSettings, requestPersistence } from './data/db';
+import { fotosAufraeumen } from './lib/fotos';
+import { useToast } from './ui/Toast';
 import { applyTheme } from './styles/themes';
 import { goBack as routeBack, navigate, useRoute, type Route } from './ui/route';
 import { ProjekteScreen } from './screens/ProjekteScreen';
@@ -29,8 +31,11 @@ function useOnline() {
   return on;
 }
 
+let aufgeraeumt = false;
+
 export default function App() {
   const route = useRoute();
+  const toast = useToast();
   const online = useOnline();
   const settings = useLiveQuery(() => db.settings.get('settings'), []) ?? DEFAULT_SETTINGS;
   const projektQ = useLiveQuery(() => (route.name === 'projekt' ? db.projekte.get(route.id) : undefined), [route]);
@@ -43,7 +48,14 @@ export default function App() {
   useEffect(() => applyTheme(settings.mode), [settings.mode]);
   useEffect(() => {
     requestPersistence();
-  }, []);
+    // Beim Start: abgelaufene gesicherte Fotos löschen und auf bald gelöschte hinweisen
+    if (aufgeraeumt) return;
+    aufgeraeumt = true;
+    getSettings()
+      .then(fotosAufraeumen)
+      .then(({ bald }) => bald && toast(bald === 1 ? '1 gesichertes Foto wird in den nächsten Tagen gelöscht (Einstellungen → Speicher)' : bald + ' gesicherte Fotos werden in den nächsten Tagen gelöscht (Einstellungen → Speicher)'))
+      .catch(() => {});
+  }, [toast]);
 
   const tab = route.name === 'maengel' || route.name === 'einstellungen' ? route.name : 'projekte';
   const tabsOn = route.name !== 'kontrolle' && !(route.name === 'einstellungen' && route.unterschrift);

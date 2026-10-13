@@ -2,9 +2,9 @@
 // Schrift: Helvetica (Standardschrift, muss nicht eingebettet werden, kann Umlaute und «»).
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
-import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../data/catalog';
-import { betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../data/editor';
-import type { Kontrolle, Projekt, PunktStatus } from '../data/model';
+import { MASSNAHMEN, VERTEILER, WETTER } from '../data/catalog';
+import { bemerkungsTeile, betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, nachgetragen, untUnterzeichner } from '../data/editor';
+import type { Kontrolle, Projekt } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 
 /** Firmenangaben, die ins PDF kommen. Beim Abschliessen eingefroren (Kontrolle.abschluss). */
@@ -15,12 +15,11 @@ export interface PdfFirma {
   logo?: string; // PNG oder JPEG als Data-URL
 }
 
-/** Zusätzliche Inhalte (Freitext, Skizzen, Fotos), bereits als Bilder aufbereitet */
+/** Angefügte Bausteine (Freitext, Skizze), Zeichnungen bereits als Bilder aufbereitet */
 export interface PdfExtra {
   titel: string;
   text?: string;
   bilder: { src: string; text?: string; rahmen?: boolean }[];
-  anhang?: boolean; // Fotos: auf Folgeseiten nach dem Protokoll
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -34,7 +33,6 @@ const LINE = rgb(0.27, 0.27, 0.27);
 const HEAD_BG = rgb(0.93, 0.93, 0.93);
 const BLUE = rgb(0.106, 0.165, 0.42);
 
-const ST_TXT: Record<PunktStatus, string> = { ok: 'kontrolliert', m: 'Anmerkung', nr: 'nicht relevant' };
 const ERG_TXT = { gruen: 'Stichprobenartig kontrolliert, i.O.', orange: 'Stichprobenartig kontrolliert mit Mängeln' };
 const UNT_TXT = { abwesend: 'Unternehmer nicht anwesend', verweigert: 'Unterschrift verweigert' };
 
@@ -288,39 +286,53 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   L.y -= 4;
   await row(L, [half, half], [{ runs: kv([['Datum / Zeit', zeit]]) }, { runs: kv([['Vorgesehenes Betonierdatum', beton ? fmtDatum(beton) : '']]) }]);
 
-  // Checkliste
-  heading(L, 'Checkliste Bewehrungskontrolle:');
-  for (const g of GRUPPEN)
-    for (const it of g.items) {
-      const v = k.punkte[it.id];
-      if (v === 'nr') continue;
-      await row(L, [W * 0.76, W * 0.24], [{ runs: [{ text: pruefpunktLabel(g.title, it.label) }] }, { runs: [{ text: v ? ST_TXT[v] : 'nicht geprüft', bold: v === 'm' }] }]);
-    }
-
-  // Kontrollbemerkungen (Skizzen zu Anmerkungen und Zeilen erscheinen unter dem Text)
-  const bem = [
-    ...gespiegelt(k).map((m) => ({ pos: m.pos, text: m.text, bild: skizzen[m.id] })),
-    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ pos: z.pos, text: z.text, bild: skizzen[z.id] })),
+  // Kontrollbemerkungen. Die Checkliste selbst gehört nicht ins Protokoll, nur ihre Anmerkungen (mehrere mit Punkt untereinander).
+  // Skizzen erscheinen unter dem jeweiligen Text.
+  type Teil = { text: string; punkt?: boolean; bild?: string };
+  const bem: { pos: string; teile: Teil[] }[] = [
+    ...gespiegelt(k).map((m) => ({ pos: m.pos, teile: bemerkungsTeile(m.zeilen).map((t) => ({ text: t.text, punkt: t.punkt, bild: skizzen[t.id] })) })),
+    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ pos: z.pos, teile: [{ text: z.text, bild: skizzen[z.id] }] })),
   ];
   if (bem.length) {
     heading(L, 'Kontrollbemerkungen:');
     const bw = [W * 0.34, W * 0.66];
+    const tw = bw[1] - 2 * PAD;
+    const einzug = L.reg.widthOfTextAtSize('•  ', SIZE);
     const kopf = async () => row(L, bw, [{ runs: [{ text: 'Bauteil / Position', bold: true }], fill: HEAD_BG }, { runs: [{ text: 'Bemerkung', bold: true }], fill: HEAD_BG }]);
     await kopf();
     for (const r of bem) {
-      const img = r.bild ? await L.image(r.bild) : null;
-      const textLines = r.text.trim() ? L.runs([{ text: r.text }], bw[1] - 2 * PAD).length : 0;
-      const imgW = bw[1] - 2 * PAD;
-      const imgH = img ? Math.min(90, (img.height / img.width) * imgW) : 0;
+      const plan = await Promise.all(
+        r.teile.map(async (t) => {
+          const ein = t.punkt ? einzug : 0;
+          const lines = t.text.trim() ? L.runs([{ text: t.text }], tw - ein) : [];
+          const img = t.bild ? await L.image(t.bild) : null;
+          const ih = img ? Math.min(90, (img.height / img.width) * (tw - ein)) : 0;
+          return { t, ein, lines, ih, h: lines.length * LH + (img ? ih + (lines.length ? 2 : 0) : 0) };
+        }),
+      );
+      const ABSTAND = 3;
+      const inhaltH = plan.reduce((n, p) => n + p.h, 0) + ABSTAND * (plan.length - 1);
       await row(
         L,
         bw,
         [
           { runs: [{ text: r.pos }] },
           {
-            runs: r.text.trim() ? [{ text: r.text }] : undefined,
-            minH: textLines * LH + 2 * PAD + (img ? imgH + 4 : 0),
-            draw: img ? async (x, yTop) => void (await bildEinpassen(L, r.bild!, x + PAD, yTop - PAD - textLines * LH - (textLines ? 2 : 0), imgW, imgH)) : undefined,
+            minH: inhaltH + 2 * PAD - 2,
+            draw: async (x, yTop) => {
+              let y = yTop - PAD + 1.5;
+              for (const p of plan) {
+                if (p.t.punkt) L.text('•', x + PAD, y - SIZE);
+                L.drawRuns(p.lines, x + PAD + p.ein, y);
+                y -= p.lines.length * LH;
+                if (p.ih) {
+                  if (p.lines.length) y -= 2;
+                  await bildEinpassen(L, p.t.bild!, x + PAD + p.ein, y - (p.lines.length ? 0 : 1.5), tw - p.ein, p.ih);
+                  y -= p.ih;
+                }
+                y -= ABSTAND;
+              }
+            },
           },
         ],
         kopf,
@@ -328,7 +340,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
     }
   }
 
-  // Bausteine Freitext und Skizze im Fluss, Fotos als Anhang auf Folgeseiten
+  // Angefügte Bausteine Freitext und Skizze im Fluss
   const zeichneExtra = async (e: PdfExtra) => {
     // Überschrift nicht allein am Seitenende stehen lassen: mit der ersten Zeile bzw. dem ersten Bild zusammenhalten
     const erstesBild = e.bilder[0] && (await L.image(e.bilder[0].src));
@@ -366,7 +378,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
       L.y -= h;
     }
   };
-  for (const e of extras.filter((x) => !x.anhang)) await zeichneExtra(e);
+  for (const e of extras) await zeichneExtra(e);
 
   // Fussbereich: Kontrollbeurteilung, Hinweistext, Visum und Ablage stehen am Fuss der Seite (Designentscheid)
   const ergRuns: Run[] = [{ text: k.ergebnis ? ERG_TXT[k.ergebnis] : 'Nicht beurteilt' }];
@@ -424,12 +436,6 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   L.text('Ablage:', M.l, L.y - SIZE, { bold: true });
   abl.forEach((v, i) => L.text(v, M.l + W * 0.18, L.y - SIZE - i * LH));
   L.y -= abl.length * LH;
-
-  // Anhang: Fotos auf Folgeseiten
-  for (const e of extras.filter((x) => x.anhang)) {
-    L.newPage();
-    await zeichneExtra(e);
-  }
 
   // Fusszeile auf allen Seiten
   const pages = doc.getPages();

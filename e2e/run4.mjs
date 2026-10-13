@@ -71,7 +71,7 @@ step('Abgeschlossen: Versandbereich sichtbar');
 await page.getByRole('button', { name: /Per Mail an mich senden/ }).click();
 await page.getByText(/^Gesendet \d/).waitFor();
 sh = await page.evaluate(() => window.__shares[1]);
-expect(sh.files[0].name.match(/^\d{8}_Linden_Haus8_Decke1OG\.pdf$/) && sh.files[0].type === 'application/pdf', 'Datei: ' + JSON.stringify(sh.files));
+expect(sh.files[0].name.match(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/) && sh.files[0].type === 'application/pdf', 'Datei: ' + JSON.stringify(sh.files));
 expect(sh.title.startsWith('Baukontrolle Lindenareal 3 – Haus 8 Decke 1.OG – '), 'Betreff: ' + sh.title);
 expect(sh.text.includes('Fotonachweis') === false && sh.text.includes('Unternehmer garantiert Behebung') && !sh.text.includes('Pendenz'), 'Text: ' + sh.text);
 await page.screenshot({ path: out + '/32-gesendet.png' });

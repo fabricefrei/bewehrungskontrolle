@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Kontrolle, Projekt, Settings } from './model';
+import type { FotoDatei, Kontrolle, Projekt, Settings } from './model';
 import { HINWEIS, MAENGEL_DEFAULT } from './catalog';
 import { clock, todayIso } from '../lib/format';
 
@@ -8,6 +8,7 @@ export const db = new Dexie('baukontrolle') as Dexie & {
   projekte: EntityTable<Projekt, 'id'>;
   kontrollen: EntityTable<Kontrolle, 'id'>;
   settings: EntityTable<Settings, 'id'>;
+  fotos: EntityTable<FotoDatei, 'id'>;
 };
 
 db.version(1).stores({
@@ -15,6 +16,44 @@ db.version(1).stores({
   kontrollen: 'id, projektId, status, bk, updatedAt',
   settings: 'id',
 });
+// Version 2: Fotos als eigene Dateien (nicht mehr Teil des Protokolls). Alte Fotos-Bausteine werden übernommen.
+db.version(2)
+  .stores({ fotos: 'id, gruppe, at' })
+  .upgrade(async (tx) => {
+    for (const k of await tx.table<Kontrolle, string>('kontrollen').toArray()) {
+      const m = fotosAusBausteinen(k);
+      if (!m) continue;
+      await tx.table<Kontrolle, string>('kontrollen').put(m.k);
+      await tx.table<FotoDatei, string>('fotos').bulkPut(m.fotos);
+    }
+  });
+
+/** Schlüssel der Fotos einer Kontrolle; Revisionen übernehmen ihn */
+export const fotoGruppe = (k: Pick<Kontrolle, 'id' | 'fotoGruppe'>) => k.fotoGruppe ?? k.id;
+
+function dataUrlBlob(src: string): Blob {
+  const typ = /^data:([^;,]+)/.exec(src)?.[1] ?? 'image/jpeg';
+  const bin = atob(src.slice(src.indexOf(',') + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: typ });
+}
+
+/** Ältere Daten: Fotos aus «Fotos»-Bausteinen herauslösen. null, wenn es keine gibt. */
+export function fotosAusBausteinen(k: Kontrolle): { k: Kontrolle; fotos: FotoDatei[] } | null {
+  const alt = (k.bloecke ?? []).filter((c) => (c.typ as string) === 'fotos');
+  if (!alt.length) return null;
+  const fotos: FotoDatei[] = [];
+  const bausteine = { ...k.bausteine };
+  for (const c of alt) {
+    for (const f of bausteine[c.id]?.fotos ?? []) {
+      const blob = dataUrlBlob(f.img);
+      fotos.push({ id: uid(), gruppe: fotoGruppe(k), blob, typ: blob.type, groesse: blob.size, vorschau: f.img, at: f.at });
+    }
+    delete bausteine[c.id];
+  }
+  return { k: { ...k, bloecke: k.bloecke!.filter((c) => (c.typ as string) !== 'fotos'), bausteine }, fotos };
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'settings',
@@ -51,13 +90,11 @@ export async function nextBk(nr: string): Promise<string> {
   return prefix + String(max + 1).padStart(3, '0');
 }
 
-/** Werte beim Start einer Kontrolle: Datum und Zeit jetzt, Witterung vom letzten Protokoll desselben Tages */
-export async function startWerte(): Promise<Pick<Kontrolle, 'datum' | 'von' | 'datumAuto' | 'vonAuto' | 'wetter' | 'temp'>> {
+/** Werte beim Start einer Kontrolle: Datum und Zeit jetzt. Witterung und Temperatur bleiben leer (werden jedes Mal neu erfasst). */
+export async function startWerte(): Promise<Pick<Kontrolle, 'datum' | 'von' | 'datumAuto' | 'vonAuto'>> {
   const datum = todayIso();
   const von = clock();
-  const heute = await db.kontrollen.filter((k) => k.datum === datum && k.status !== 'vorbereitet').toArray();
-  const last = heute.filter((k) => k.wetter || k.temp != null).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  return { datum, von, datumAuto: datum, vonAuto: von, wetter: last?.wetter, temp: last?.temp };
+  return { datum, von, datumAuto: datum, vonAuto: von };
 }
 
 /** Browser bitten, die Daten nicht automatisch zu löschen */
@@ -87,6 +124,7 @@ export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
   const rev: Kontrolle = {
     ...k,
     id: uid(),
+    fotoGruppe: fotoGruppe(k), // die Fotos gehören weiterhin dazu
     bk: basis + ' Rev. ' + n,
     status: 'entwurf',
     revVon: k.id,

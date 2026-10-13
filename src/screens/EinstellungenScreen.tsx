@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { exportAll, importFile } from '../data/backup';
-import { requestPersistence, updateSettings } from '../data/db';
-import type { Mode, Settings } from '../data/model';
+import { db, fotoGruppe, requestPersistence, updateSettings } from '../data/db';
+import type { Kontrolle, Mode, Settings } from '../data/model';
+import { behaltenSetzen, fotoFrist, fotoStand, mailGrenze, mb } from '../lib/fotos';
 import { fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
 import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
+import { Eingabe, Textbereich } from '../ui/Eingabe';
 
 const PROFIL: [keyof Settings, string][] = [
   ['name', 'Name'],
@@ -31,7 +34,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
     navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(false));
   }, []);
 
-  const set = (k: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => updateSettings({ [k]: e.target.value });
+  const set = (k: keyof Settings) => (v: string) => updateSettings({ [k]: v });
 
   const doExport = async () => {
     const r = await shareOrDownload(await exportAll(), 'Sicherung Baukontrolle');
@@ -124,7 +127,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
           <label htmlFor="st-hinweis" style={{ fontWeight: 500 }}>
             Haftungshinweis
           </label>
-          <textarea id="st-hinweis" className="input big" rows={5} value={settings.hinweis} onChange={set('hinweis')} />
+          <Textbereich id="st-hinweis" className="input big" rows={5} value={settings.hinweis} onWert={set('hinweis')} />
         </div>
       </Section>
 
@@ -147,7 +150,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
 
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
-          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren.
+          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren. Fotos sind nicht in der Sicherung: sie werden über «Abschliessen und senden» geteilt oder gespeichert.
           {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -179,6 +182,10 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
             </>
           )}
         </div>
+      </Section>
+
+      <Section title="Speicher (Fotos)">
+        <Speicher settings={settings} />
       </Section>
 
       <Section title="Darstellung" wide>
@@ -236,14 +243,141 @@ function Section({ title, wide, children }: { title: string; wide?: boolean; chi
   );
 }
 
-function Field({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: React.ChangeEventHandler<HTMLInputElement>; type?: string }) {
+function Field({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
   const id = 'st-' + label.replace(/\W+/g, '-');
   return (
     <div className="field">
       <label htmlFor={id} style={{ fontWeight: 500 }}>
         {label}
       </label>
-      <input id={id} className="input big" type={type} value={value} onChange={onChange} />
+      <Eingabe id={id} className="input big" type={type} value={value} onWert={onChange} />
     </div>
+  );
+}
+
+const FRISTEN: [number, string][] = [
+  [7, '7 Tage'],
+  [14, '14 Tage'],
+  [30, '30 Tage'],
+  [60, '60 Tage'],
+  [90, '90 Tage'],
+  [0, 'nie'],
+];
+
+/** Fotos im App-Speicher: Grösse pro Kontrolle, Löschen, Frist für gesicherte Fotos, Grenze für Mails */
+function Speicher({ settings }: { settings: Settings }) {
+  const toast = useToast();
+  const fotos = useLiveQuery(() => db.fotos.toArray(), []) ?? [];
+  const kontrollen = useLiveQuery(() => db.kontrollen.toArray(), []) ?? [];
+  const projekte = useLiveQuery(() => db.projekte.toArray(), []) ?? [];
+  const [frage, setFrage] = useState<string | null>(null);
+  const frist = fotoFrist(settings);
+
+  const gruppen = [...new Set(fotos.map((f) => f.gruppe))]
+    .map((g) => {
+      const fs = fotos.filter((f) => f.gruppe === g);
+      const ks = kontrollen.filter((k) => fotoGruppe(k) === g).sort((a, b) => b.updatedAt - a.updatedAt);
+      return { g, fs, k: ks[0] as Kontrolle | undefined, behalten: ks.some((k) => k.fotosBehalten), groesse: fs.reduce((n, f) => n + f.groesse, 0) };
+    })
+    .sort((a, b) => b.groesse - a.groesse);
+  const total = fotos.reduce((n, f) => n + f.groesse, 0);
+  const gesichert = fotos.filter((f) => f.gesichertAt);
+
+  const loeschen = async (ids: string[], text: string) => {
+    const alt = fotos.filter((f) => ids.includes(f.id));
+    await db.fotos.bulkDelete(ids);
+    setFrage(null);
+    toast(text, () => db.fotos.bulkPut(alt));
+  };
+
+  return (
+    <>
+      <p className="muted small" style={{ margin: 0 }}>
+        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Einmal geteilt oder gespeichert gelten sie als gesichert und werden nach der Frist automatisch gelöscht. Nicht gesicherte
+        Fotos werden nie automatisch gelöscht.
+      </p>
+      <div className="field">
+        <label htmlFor="st-frist" style={{ fontWeight: 500 }}>
+          Gesicherte Fotos löschen nach
+        </label>
+        <select id="st-frist" className="input big" value={frist} onChange={(e) => updateSettings({ fotoFrist: Number(e.target.value) })}>
+          {FRISTEN.map(([n, t]) => (
+            <option key={n} value={n}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="st-grenze" style={{ fontWeight: 500 }}>
+          Warnung bei Mails über (MB)
+        </label>
+        <Eingabe
+          id="st-grenze"
+          className="input big"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={String(mailGrenze(settings))}
+          onWert={(v) => Number(v) > 0 && updateSettings({ mailGrenzeMb: Number(v) })}
+        />
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 17 }}>
+        <span>{fotos.length === 1 ? '1 Foto' : fotos.length + ' Fotos'}</span>
+        <strong>{mb(total)}</strong>
+      </div>
+      {gruppen.map(({ g, fs, k, behalten, groesse }) => (
+        <div key={g} className="speicher-zeile">
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontSize: 16, fontWeight: 500 }}>{k ? [k.bk, k.bauteil].filter(Boolean).join(' · ') : 'Ohne Kontrolle'}</span>
+              <span className="muted" style={{ fontSize: 14 }}>
+                {[projekte.find((p) => p.id === k?.projektId)?.name, fotoStand(fs, frist, behalten)].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+            <span style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>{mb(groesse)}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {k && (
+              <label className="auswahl-zeile" style={{ flex: 1, minHeight: 48, border: 0, padding: 0 }}>
+                <input type="checkbox" checked={behalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
+                <span>Behalten</span>
+              </label>
+            )}
+            {frage === g ? (
+              <div className="del-frage" style={{ flex: '1 1 100%' }}>
+                <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>{fs.length === 1 ? 'Das Foto löschen?' : 'Die ' + fs.length + ' Fotos löschen?'}</span>
+                <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
+                  Abbrechen
+                </button>
+                <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(fs.map((f) => f.id), 'Fotos gelöscht')}>
+                  Löschen
+                </button>
+              </div>
+            ) : (
+              <button className="btn btn-secondary btn-48 btn-danger" onClick={() => setFrage(g)}>
+                Löschen
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      {gesichert.length > 0 &&
+        (frage === 'alle' ? (
+          <div className="del-frage">
+            <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>Alle {gesichert.length} gesicherten Fotos löschen?</span>
+            <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
+              Abbrechen
+            </button>
+            <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(gesichert.map((f) => f.id), 'Gesicherte Fotos gelöscht')}>
+              Löschen
+            </button>
+          </div>
+        ) : (
+          <button className="btn btn-secondary btn-danger" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16 }} onClick={() => setFrage('alle')}>
+            Alle gesicherten Fotos löschen
+          </button>
+        ))}
+    </>
   );
 }

@@ -1,7 +1,7 @@
 // Logik des Protokoll-Editors ohne UI: Blöcke, Fortschritt, gespiegelte Mängel, offene Punkte.
 
 import { GRUPPEN, TOTAL_PUNKTE, WETTER } from './catalog';
-import type { Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings, Zeichnung } from './model';
+import type { AnmerkungsZeile, Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings, Zeichnung } from './model';
 import { fmtDatum } from '../lib/format';
 
 export type KernId = 'projekt' | 'zeit' | 'check' | 'bem' | 'erg';
@@ -18,11 +18,10 @@ export const BLOCKS: { id: KernId; titel: string; pflicht?: boolean }[] = [
 ];
 const BY_ID: Record<string, (typeof BLOCKS)[number]> = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
 
-/** Bausteine, die pro Protokoll eingefügt werden können */
-export const BAUSTEINE: Record<BausteinTyp, { titel: string; beschreibung: string }> = {
-  freitext: { titel: 'Freitext', beschreibung: 'Text- und Zeichenmodus' },
-  skizze: { titel: 'Skizze', beschreibung: 'Zeichenfläche in voller Breite' },
-  fotos: { titel: 'Fotos', beschreibung: 'Kamera oder Mediathek, nur wenn nötig' },
+/** Bausteine, die pro Protokoll unten angefügt werden können (Teil des Protokolls) */
+export const BAUSTEINE: Record<BausteinTyp, { titel: string; icon: string }> = {
+  freitext: { titel: 'Freitext', icon: 'ph-text-t' },
+  skizze: { titel: 'Skizze', icon: 'ph-scribble' },
 };
 
 export interface EditorBlock {
@@ -36,12 +35,12 @@ export interface EditorBlock {
 
 const standardTitel = (c: BlockCfg) => (c.typ ? BAUSTEINE[c.typ].titel : BY_ID[c.id].titel);
 
-/** Blöcke in der Reihenfolge des Protokolls. Unbekannte IDs werden ignoriert, fehlende Kernblöcke hinten angehängt. */
+/** Blöcke in der Reihenfolge des Protokolls: die festen Blöcke, danach die angefügten Bausteine. Unbekannte Einträge werden ignoriert. */
 export function bloeckeOf(k: Pick<Kontrolle, 'bloecke'>): EditorBlock[] {
-  const cfg = (k.bloecke ?? []).filter((c) => (c.typ ? !!BAUSTEINE[c.typ] : !!BY_ID[c.id]));
-  const seen = new Set(cfg.map((c) => c.id));
-  const all: BlockCfg[] = [...cfg, ...BLOCKS.filter((b) => !seen.has(b.id)).map((b) => ({ id: b.id }))];
-  return all.map((c) => {
+  const cfg = k.bloecke ?? [];
+  const kern = BLOCKS.map((b) => cfg.find((c) => !c.typ && c.id === b.id) ?? { id: b.id });
+  const bausteine = cfg.filter((c) => c.typ && !!BAUSTEINE[c.typ]);
+  return [...kern, ...bausteine].map((c) => {
     const pflicht = !c.typ && !!BY_ID[c.id].pflicht;
     return { id: c.id, typ: c.typ ?? (c.id as KernId), titel: c.titel?.trim() || standardTitel(c), pflicht, hidden: !pflicht && !!c.hidden, baustein: !!c.typ };
   });
@@ -66,19 +65,11 @@ export function bausteinEinfuegen(bl: EditorBlock[], nachId: string | null, typ:
   return a;
 }
 
+const hatStriche = (z?: Zeichnung) => !!z?.striche.some((s) => !s.radierer);
+
 /** Hat ein Baustein Inhalt? */
 export function bausteinVoll(x?: Baustein): boolean {
-  return !!(x?.text?.trim() || x?.zeichnung?.striche.some((s) => !s.radierer) || x?.fotos?.length);
-}
-
-/** Block um eine Position verschieben (dir −1 = nach oben) */
-export function moveBlock(bl: EditorBlock[], id: string, dir: -1 | 1): EditorBlock[] {
-  const i = bl.findIndex((b) => b.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= bl.length) return bl;
-  const a = [...bl];
-  [a[i], a[j]] = [a[j], a[i]];
-  return a;
+  return !!(x?.text?.trim() || hatStriche(x?.zeichnung));
 }
 
 export const geprueft = (k: Pick<Kontrolle, 'punkte'>) => Object.values(k.punkte).filter(Boolean).length;
@@ -87,17 +78,43 @@ export function pruefpunktLabel(gruppeTitel: string, label: string): string {
   return gruppeTitel === label ? label : gruppeTitel + ' · ' + label;
 }
 
-/** Mängel aus der Checkliste, die in die Kontrollbemerkungen gespiegelt werden */
-export function gespiegelt(k: Pick<Kontrolle, 'punkte' | 'bemerkungen' | 'skizzen'>): { id: string; pos: string; text: string; zeichnung?: Zeichnung }[] {
-  const out: { id: string; pos: string; text: string; zeichnung?: Zeichnung }[] = [];
+type MitAnmerkungen = Pick<Kontrolle, 'anmerkungen' | 'bemerkungen' | 'skizzen'>;
+
+/** Anmerkungen zu einem Prüfpunkt. Ältere Daten (eine Anmerkung pro Prüfpunkt) ergeben eine Zeile mit der Prüfpunkt-ID. */
+export function anmerkungenOf(k: MitAnmerkungen, punkt: string): AnmerkungsZeile[] {
+  const liste = k.anmerkungen?.[punkt];
+  if (liste) return liste;
+  const text = k.bemerkungen?.[punkt] ?? '';
+  const z = k.skizzen?.[punkt];
+  return text || z ? [{ id: punkt, text, ...(z ? { zeichnung: z } : {}) }] : [];
+}
+
+/** Zeile mit Inhalt (Text oder Skizze)? */
+export const zeileVoll = (z: { text: string; zeichnung?: Zeichnung }) => !!z.text.trim() || hatStriche(z.zeichnung);
+
+/** Mängel aus der Checkliste, die in die Kontrollbemerkungen gespiegelt werden: pro Prüfpunkt die Anmerkungen mit Inhalt */
+export function gespiegelt(k: Pick<Kontrolle, 'punkte'> & MitAnmerkungen): { id: string; pos: string; zeilen: AnmerkungsZeile[] }[] {
+  const out: { id: string; pos: string; zeilen: AnmerkungsZeile[] }[] = [];
   for (const g of GRUPPEN)
     for (const it of g.items)
-      if (k.punkte[it.id] === 'm') {
-        const z = k.skizzen?.[it.id];
-        const mitSkizze = !!z?.striche.some((s) => !s.radierer);
-        out.push({ id: it.id, pos: pruefpunktLabel(g.title, it.label), text: k.bemerkungen[it.id]?.trim() || (mitSkizze ? '' : 'Ohne Bemerkung'), ...(mitSkizze ? { zeichnung: z } : {}) });
-      }
+      if (k.punkte[it.id] === 'm')
+        out.push({
+          id: it.id,
+          pos: pruefpunktLabel(g.title, it.label),
+          zeilen: anmerkungenOf(k, it.id)
+            .filter(zeileVoll)
+            .map((z) => ({ id: z.id, text: z.text.trim(), ...(hatStriche(z.zeichnung) ? { zeichnung: z.zeichnung } : {}) })),
+        });
   return out;
+}
+
+/**
+ * Inhalt der Bemerkungszelle im Protokoll: mehrere Anmerkungen mit Punkt untereinander, eine ohne Punkt.
+ * Ohne Inhalt: «Ohne Bemerkung».
+ */
+export function bemerkungsTeile(zeilen: { id: string; text: string; zeichnung?: Zeichnung }[]): { id: string; text: string; punkt: boolean; zeichnung?: Zeichnung }[] {
+  if (!zeilen.length) return [{ id: '', text: 'Ohne Bemerkung', punkt: false }];
+  return zeilen.map((z) => ({ id: z.id, text: z.text, punkt: zeilen.length > 1, ...(z.zeichnung ? { zeichnung: z.zeichnung } : {}) }));
 }
 
 /** Abgeschlossen oder durch eine Revision ersetzt: nur noch ansehen */
@@ -116,7 +133,6 @@ export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?:
   switch (b.typ) {
     case 'freitext':
     case 'skizze':
-    case 'fotos':
       return bausteinVoll(k.bausteine?.[b.id]) ? 'voll' : 'leer';
     case 'projekt': {
       const need = [k.bauteil, k.kontrolleur, ...(p?.objOn ? [k.objekt] : [])];
@@ -130,7 +146,7 @@ export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?:
       return n === TOTAL_PUNKTE ? 'voll' : n ? 'teil' : 'leer';
     }
     case 'bem':
-      return gespiegelt(k).length || k.zeilen.some((z) => z.text.trim() || z.pos.trim() || z.zeichnung?.striche.length) ? 'voll' : 'leer';
+      return gespiegelt(k).length || k.zeilen.some((z) => z.pos.trim() || zeileVoll(z)) ? 'voll' : 'leer';
     case 'erg':
       return k.ergebnis ? 'voll' : 'leer';
   }
@@ -209,13 +225,19 @@ export function zeitSummary(k: Kontrolle) {
 
 // --- Protokoll und Unterschriften ---
 
-/** Dateiname des Protokolls, z.B. 20261008_Linden_Haus8_Decke1OG.pdf */
+/** Teile des Dateinamens ohne Datum, z.B. «Linden_Haus 8_Decke 1.OG». Leerschläge bleiben erhalten, nur unzulässige Zeichen fallen weg. */
+export function dateiStamm(k: Kontrolle, p?: Projekt): string {
+  const teil = (x?: string) =>
+    (x ?? '')
+      .replace(/[\\/:*?"<>|_]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return [teil(p?.kurz) || teil(p?.name) || 'Projekt', p?.objOn ? teil(k.objekt) : '', teil(k.bauteil) || 'Bauteil'].filter(Boolean).join('_');
+}
+
+/** Dateiname des Protokolls, z.B. «20261008_Linden_Haus 8_Decke 1.OG.pdf» */
 export function dateiName(k: Kontrolle, p?: Projekt): string {
-  const teil = (x?: string) => (x ?? '').trim().replace(/[.\\/:*?"<>|\-\s]/g, '');
-  return (
-    [(k.datum ?? '').replace(/-/g, ''), teil(p?.kurz) || teil(p?.name) || 'Projekt', p?.objOn ? teil(k.objekt) : '', teil(k.bauteil) || 'Bauteil'].filter(Boolean).join('_') +
-    '.pdf'
-  );
+  return [(k.datum ?? '').replace(/-/g, ''), dateiStamm(k, p)].filter(Boolean).join('_') + '.pdf';
 }
 
 /** Beide Visa vorhanden? Der Unternehmer zählt auch als «nicht anwesend» oder «verweigert». */
@@ -228,6 +250,6 @@ export function untUnterzeichner(k: Pick<Kontrolle, 'polier' | 'unt'>): string {
 }
 
 export function bemSummary(k: Kontrolle): string {
-  const n = gespiegelt(k).length + k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || z.zeichnung?.striche.length).length;
+  const n = gespiegelt(k).reduce((s, m) => s + Math.max(1, m.zeilen.length), 0) + k.zeilen.filter((z) => z.pos.trim() || zeileVoll(z)).length;
   return n === 0 ? 'Keine Bemerkungen' : n === 1 ? '1 Bemerkung' : n + ' Bemerkungen';
 }

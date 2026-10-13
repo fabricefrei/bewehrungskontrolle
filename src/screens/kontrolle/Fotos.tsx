@@ -1,0 +1,85 @@
+// Fotos zur Kontrolle, am Ende des Editors. Nicht Teil des Protokolls: kein Bild und kein Verweis im PDF.
+// Beim Abschliessen wahlweise mitsenden oder speichern («Abschliessen und senden»).
+
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../data/db';
+import type { Kontrolle } from '../../data/model';
+import { bilderWaehlen } from '../../lib/bilder';
+import { fotoHinzufuegen, fotosVon, mb } from '../../lib/fotos';
+import { useToast } from '../../ui/Toast';
+
+export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGruppe'>; offen: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const fotos = useLiveQuery(() => fotosVon(k), [k.id, k.fotoGruppe]);
+  if (!fotos || (!offen && !fotos.length)) return null;
+
+  const hinzu = async (kamera: boolean) => {
+    const files = await bilderWaehlen({ kamera, mehrere: !kamera });
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      for (const [i, f] of files.entries()) await fotoHinzufuegen(k, f, Date.now() + i);
+    } catch {
+      toast('Bild konnte nicht gelesen werden');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section data-block="fotos" className="block fotos-bereich" aria-label="Fotos" style={{ maxWidth: 900, marginTop: 16 }}>
+      <div className="block-head" style={{ cursor: 'default' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h2 className="block-title">Fotos</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            Nicht Teil des Protokolls. Beim Abschliessen wahlweise mitsenden oder speichern.
+          </span>
+        </div>
+        {fotos.length > 0 && (
+          <span className="muted" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
+            {fotos.length} · {mb(fotos.reduce((n, f) => n + f.groesse, 0))}
+          </span>
+        )}
+      </div>
+      <div className="block-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {fotos.length > 0 && (
+          <div className="fotos-grid">
+            {fotos.map((f, i) => (
+              <figure key={f.id} className="foto">
+                <img src={f.vorschau} alt={'Foto ' + (i + 1)} />
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="muted" style={{ fontSize: 14 }}>
+                    {String(i + 1).padStart(2, '0')} · {mb(f.groesse)}
+                  </span>
+                  <button
+                    className="icon-btn danger-hover"
+                    aria-label={`Foto ${i + 1} löschen`}
+                    onClick={async () => {
+                      await db.fotos.delete(f.id);
+                      toast('Foto gelöscht', () => db.fotos.put(f));
+                    }}
+                  >
+                    <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
+                  </button>
+                </div>
+              </figure>
+            ))}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(true)}>
+            <i className="ph ph-camera" style={{ fontSize: 20 }} aria-hidden />
+            Kamera
+          </button>
+          <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(false)}>
+            <i className="ph ph-image" style={{ fontSize: 20 }} aria-hidden />
+            Mediathek
+          </button>
+          {busy && <span className="muted">Wird gespeichert …</span>}
+        </div>
+      </div>
+    </section>
+  );
+}

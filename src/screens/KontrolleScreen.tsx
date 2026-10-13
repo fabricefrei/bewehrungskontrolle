@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, neueRevision, uid } from '../data/db';
 import { TOTAL_PUNKTE } from '../data/catalog';
 import {
@@ -11,7 +11,6 @@ import {
   bloeckeOf,
   geprueft,
   hatMangel,
-  moveBlock,
   offenePunkte,
   projektSummary,
   toCfg,
@@ -23,10 +22,12 @@ import {
 import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
-import { BemBlock, CheckBlock, ErgBlock, FotosBaustein, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
+import { BemBlock, CheckBlock, ErgBlock, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
+import { FotosBereich } from './kontrolle/Fotos';
 
 // Protokoll-Editor. Vorlage: Screen «editor» im Prototyp, Designentscheidungen «Protokoll-Editor».
-// Einspaltig, in Blöcke gegliedert. Hinweistext, Visum und Ablage erscheinen nur in Vorschau und PDF.
+// Einspaltig, in Blöcke mit fester Reihenfolge gegliedert. Freitext und Skizze lassen sich unten anfügen (Teil des Protokolls),
+// Fotos ebenfalls unten (nicht Teil des Protokolls). Hinweistext, Visum und Ablage erscheinen nur in Vorschau und PDF.
 // Der Editor arbeitet auf einer lokalen Kopie und speichert verzögert in die Datenbank,
 // damit beim Tippen nichts verloren geht und der Cursor nicht springt.
 
@@ -83,54 +84,7 @@ const BODY: Record<BlockTyp, (p: BausteinProps) => React.ReactNode> = {
   erg: ErgBlock,
   freitext: FreitextBaustein,
   skizze: SkizzeBaustein,
-  fotos: FotosBaustein,
 };
-
-/** Ziehen am Griff ⠿: Zielposition aus der Zeigerhöhe bestimmen */
-function useDrag(scroller: React.RefObject<HTMLDivElement | null>, onDrop: (id: string, vor: string | null) => void) {
-  const [drag, setDrag] = useState<{ id: string; vor: string | null } | null>(null);
-  const start = (id: string) => (e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const el = e.currentTarget as HTMLElement;
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-      /* nicht kritisch */
-    }
-    let vor: string | null = null;
-    setDrag({ id, vor: null });
-    const ziel = (y: number) => {
-      const sc = scroller.current;
-      if (!sc) return null;
-      // Am Rand automatisch scrollen
-      const r = sc.getBoundingClientRect();
-      if (y < r.top + 60) sc.scrollTop -= 12;
-      else if (y > r.bottom - 60) sc.scrollTop += 12;
-      const blocks = [...sc.querySelectorAll<HTMLElement>('[data-block]')];
-      for (const b of blocks) {
-        const br = b.getBoundingClientRect();
-        if (y < br.top + br.height / 2) return b.dataset.block ?? null;
-      }
-      return null; // ans Ende
-    };
-    const move = (ev: PointerEvent) => {
-      vor = ziel(ev.clientY);
-      setDrag({ id, vor });
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      setDrag(null);
-      if (vor !== id) onDrop(id, vor);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-  };
-  return { drag, start };
-}
 
 export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
@@ -142,7 +96,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
-  const [insertAt, setInsertAt] = useState<string | null>(null);
+  const [fotosOffen, setFotosOffen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [jump, setJump] = useState<{ id: string } | null>(null);
 
@@ -151,13 +105,6 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const checked = geprueft(k);
   const props: BlockProps = { k, p: projekt, settings, upd };
   const setBloecke = (bl: EditorBlock[]) => upd({ bloecke: toCfg(bl) });
-  const { drag, start } = useDrag(scroller, (id, vor) => {
-    const rest = bloecke.filter((b) => b.id !== id);
-    const b = bloecke.find((x) => x.id === id)!;
-    const i = vor ? rest.findIndex((x) => x.id === vor) : rest.length;
-    rest.splice(i < 0 ? rest.length : i, 0, b);
-    setBloecke(rest);
-  });
 
   // Nach dem Rendern zum gewünschten Block scrollen (er kann eben erst aufgeklappt worden sein)
   useEffect(() => {
@@ -173,11 +120,14 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     setNavOpen(false);
   };
 
-  const einfuegen = (typ: BausteinTyp) => {
+  const anfuegen = (typ: BausteinTyp) => {
     const id = typ + '-' + uid().slice(0, 8);
-    setBloecke(bausteinEinfuegen(bloecke, insertAt, typ, id));
-    setInsertAt(null);
+    setBloecke(bausteinEinfuegen(bloecke, null, typ, id));
     setJump({ id });
+  };
+  const fotosZeigen = () => {
+    setFotosOffen(true);
+    setJump({ id: 'fotos' });
   };
   const duplizieren = (b: EditorBlock) => {
     const id = b.typ + '-' + uid().slice(0, 8);
@@ -281,21 +231,15 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         <div ref={scroller} className="ed-scroll" data-editor-scroller>
           <fieldset className="ed-blocks" disabled={signiert} style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
             {sichtbar.map((b) => {
-              const i = bloecke.indexOf(b);
               const st = blockStand(b, k, projekt);
               const isCollapsed = !!collapsed[b.id];
               const summary = b.id === 'projekt' ? projektSummary(k, projekt) : b.id === 'zeit' ? zeitSummary(k) : b.id === 'bem' ? bemSummary(k) : '';
               const Body = BODY[b.typ];
               const toggle = () => setCollapsed((c) => ({ ...c, [b.id]: !isCollapsed }));
               return (
-                <Fragment key={b.id}>
-                  {drag && drag.vor === b.id && drag.id !== b.id && <div className="drop-line" />}
-                  <section data-block={b.id} className={'block' + (drag?.id === b.id ? ' dragging' : '')} aria-label={b.titel}>
-                    {/* Ein Tipp irgendwo auf die Kopfleiste klappt auf oder zu – ausser auf Griff und Menü */}
+                  <section key={b.id} data-block={b.id} className="block" aria-label={b.titel}>
+                    {/* Ein Tipp irgendwo auf die Kopfleiste klappt auf oder zu – ausser auf das Menü */}
                     <div className="block-head" onClick={toggle}>
-                      <span className="drag-handle" title="Ziehen zum Verschieben" aria-label={'«' + b.titel + '» verschieben'} role="button" onPointerDown={signiert ? undefined : start(b.id)} onClick={(e) => e.stopPropagation()}>
-                        ⠿
-                      </span>
                       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                         {renaming === b.id ? (
                           <input
@@ -358,7 +302,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                             Ausblenden
                           </button>
                         )}
-                        {b.baustein && b.typ !== 'fotos' && (
+                        {b.baustein && (
                           <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
                             Duplizieren
                           </button>
@@ -377,12 +321,6 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                             Löschen
                           </button>
                         )}
-                        <button className="btn btn-secondary btn-48" aria-label="Nach oben" title="Nach oben" disabled={i === 0} onClick={() => setBloecke(moveBlock(bloecke, b.id, -1))}>
-                          <i className="ph ph-arrow-up" aria-hidden />
-                        </button>
-                        <button className="btn btn-secondary btn-48" aria-label="Nach unten" title="Nach unten" disabled={i === bloecke.length - 1} onClick={() => setBloecke(moveBlock(bloecke, b.id, 1))}>
-                          <i className="ph ph-arrow-down" aria-hidden />
-                        </button>
                       </div>
                     )}
                     {isCollapsed ? (
@@ -398,14 +336,24 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                       </div>
                     )}
                   </section>
-                  <button type="button" className="add-baustein" onClick={() => setInsertAt(b.id)}>
-                    <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>Baustein
-                  </button>
-                </Fragment>
               );
             })}
-            {drag && drag.vor === null && <div className="drop-line" />}
+            <div className="anfuegen" role="group" aria-label="Anfügen">
+              <span className="muted anfuegen-label">Anfügen</span>
+              {(Object.keys(BAUSTEINE) as BausteinTyp[]).map((t) => (
+                <button key={t} type="button" className="anfuegen-btn" onClick={() => anfuegen(t)} title={BAUSTEINE[t].titel + ' anfügen (Teil des Protokolls)'}>
+                  <i className={'ph ' + BAUSTEINE[t].icon} aria-hidden />
+                  {BAUSTEINE[t].titel}
+                </button>
+              ))}
+              <button type="button" className="anfuegen-btn" onClick={fotosZeigen} title="Fotos aufnehmen (nicht Teil des Protokolls)">
+                <i className="ph ph-camera" aria-hidden />
+                Fotos
+              </button>
+            </div>
           </fieldset>
+          {/* Fotos gehören nicht zum Protokoll: auch nach dem Unterschreiben noch möglich */}
+          <FotosBereich k={k} offen={fotosOffen} />
         </div>
       </div>
 
@@ -425,32 +373,6 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
           </button>
         )}
       </div>
-
-      {insertAt && (
-        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setInsertAt(null)}>
-          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="ins-title" style={{ width: 'min(520px, 100%)', gap: 16 }}>
-            <div className="dialog-title" id="ins-title">
-              Baustein einfügen
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', borderTop: 'var(--bw) solid var(--color-divider)' }}>
-              {(Object.keys(BAUSTEINE) as BausteinTyp[]).map((t) => (
-                <button key={t} className="ins-opt" onClick={() => einfuegen(t)}>
-                  <span style={{ fontSize: 18, fontWeight: 500 }}>{BAUSTEINE[t].titel}</span>
-                  <span className="muted" style={{ fontSize: 15 }}>
-                    {BAUSTEINE[t].beschreibung}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="muted" style={{ fontSize: 14 }}>
-              Gilt nur für dieses Protokoll. Freitext und Skizzen erscheinen im PDF nach den Kontrollbemerkungen, Fotos auf den Folgeseiten.
-            </div>
-            <button className="btn btn-secondary" onClick={() => setInsertAt(null)} style={{ height: 52, alignSelf: 'flex-start', padding: '0 20px', fontSize: 17 }}>
-              Abbrechen
-            </button>
-          </div>
-        </div>
-      )}
 
       {closeAsk && (
         <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setCloseAsk(false)}>

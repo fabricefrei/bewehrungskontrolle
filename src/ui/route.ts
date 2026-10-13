@@ -47,19 +47,26 @@ export function href(r: Route): string {
   }
 }
 
+// Jeder Eintrag der App merkt sich den Weg dorthin («spur»). So kann «Zurück» gezielt zu einem früheren Screen springen,
+// statt nur einen Schritt zurück (z.B. «Zum Projekt» nach dem Abschliessen: danach führt «Projekte» zu den Projekten).
+const spurJetzt = (): string[] => (Array.isArray(history.state?.spur) ? history.state.spur : [location.hash || '#/']);
+
 export function navigate(r: Route, replace = false) {
   const h = href(r);
+  const spur = spurJetzt();
   // Ein State markiert Einträge, die die App selbst angelegt hat: dorthin führt «Zurück» per history.back()
   // (replace übernimmt den bisherigen State, sonst führte «Zurück» aus der App hinaus)
-  if (replace) history.replaceState(history.state, '', h);
-  else history.pushState({ app: true }, '', h);
+  if (replace) history.replaceState({ ...history.state, spur: [...spur.slice(0, -1), h] }, '', h);
+  else history.pushState({ app: true, spur: [...spur, h] }, '', h);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-/** Zurück zum vorherigen Screen der App, sonst gezielt zur angegebenen Route */
-export function goBack(fallback: Route) {
-  if (history.state?.app) history.back();
-  else navigate(fallback, true);
+/** Zurück zum letzten Vorkommen von «ziel» im Verlauf der App, sonst gezielt dorthin (ersetzt den aktuellen Eintrag) */
+export function goBack(ziel: Route) {
+  const spur = spurJetzt();
+  const i = spur.length > 1 ? spur.lastIndexOf(href(ziel), spur.length - 2) : -1;
+  if (history.state?.app && i >= 0) history.go(i - (spur.length - 1));
+  else navigate(ziel, true);
 }
 
 export function useRoute(): Route {

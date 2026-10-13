@@ -38,10 +38,10 @@ await page.locator('#nk-obj').selectOption('Haus 8');
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 
-// Freitext nach den Bemerkungen
-const addAfter = (id) => page.locator(`[data-block="${id}"] + .add-baustein`);
-await addAfter('bem').click();
-await page.getByRole('dialog').getByRole('button', { name: /^Freitext/ }).click();
+// Bausteine nur unten anfügen (Symbole), nicht zwischen den Blöcken
+expect((await page.locator('.add-baustein').count()) === 0, 'Einfügen zwischen Blöcken noch möglich');
+const anfuegen = (name) => page.locator('.anfuegen').getByRole('button', { name, exact: true }).click();
+await anfuegen('Freitext');
 const ft = page.locator('[data-block^="freitext-"]');
 await ft.waitFor();
 await ft.getByLabel('Freitext', { exact: true }).fill('Bewehrung Treppenlauf nachträglich kontrolliert.');
@@ -49,10 +49,8 @@ await ft.getByRole('button', { name: 'Zeichenmodus' }).click();
 await draw(ft.locator('.zf-flaeche'));
 step('Freitext mit Text und Zeichnung');
 
-// Skizze nach Freitext, rot und dick
-const ftId = await ft.getAttribute('data-block');
-await addAfter(ftId).click();
-await page.getByRole('dialog').getByRole('button', { name: /^Skizze/ }).click();
+// Skizze, rot und dick
+await anfuegen('Skizze');
 const sk = page.locator('[data-block^="skizze-"]');
 await sk.getByRole('button', { name: 'Rot' }).click();
 await sk.getByRole('button', { name: 'Dick' }).click();
@@ -73,17 +71,15 @@ await sk.locator('canvas').evaluate((c) => {
 expect((await sk.locator('canvas').evaluate((c) => c.toDataURL().length)) === before, 'Finger hat gezeichnet');
 step('Skizze: Farbe, Dicke, + Platz (' + Math.round(h1) + '→' + Math.round(h2) + ' px), Rückgängig, Finger zeichnet nicht');
 
-// Fotos am Schluss
-await addAfter('erg').click();
-await page.getByRole('dialog').getByRole('button', { name: /^Fotos/ }).click();
-const fo = page.locator('[data-block^="fotos-"]');
+// Fotos am Schluss (nicht Teil des Protokolls)
+await anfuegen('Fotos');
+const fo = page.locator('[data-block="fotos"]');
 const [pc] = await Promise.all([page.waitForEvent('filechooser'), fo.getByRole('button', { name: 'Mediathek' }).click()]);
 await pc.setFiles([HERE + 'foto1.jpg', HERE + 'foto2.jpg']);
 await fo.locator('figure img').nth(1).waitFor();
-await fo.getByLabel('Bildtext Foto 1').fill('Feld C–D, Distanzklötze');
 const fDims = await fo.locator('figure img').first().evaluate((i) => [i.naturalWidth, i.naturalHeight, i.src.slice(0, 15)]);
-expect(fDims[2] === 'data:image/jpeg', 'kein JPEG');
-step('Fotos aus der Mediathek: 2 Bilder als JPEG ' + fDims[0] + '×' + fDims[1] + ', Bildtext');
+expect(fDims[2] === 'data:image/jpeg' && fDims[0] <= 480, 'Vorschau: ' + fDims);
+step('Fotos aus der Mediathek: 2 Bilder, Vorschau ' + fDims[0] + '×' + fDims[1]);
 await page.screenshot({ path: out + '/41-bausteine.png' });
 
 // Duplizieren und Löschen mit Rückgängig
@@ -104,10 +100,10 @@ step('Duplizieren, Löschen, Rückgängig');
 // Neu laden: alles gespeichert
 await page.waitForTimeout(600);
 await page.reload();
-await page.locator('[data-block^="fotos-"] figure img').nth(1).waitFor();
+await page.locator('[data-block="fotos"] figure img').nth(1).waitFor();
 expect((await page.locator('[data-block^="freitext-"]').getByLabel('Freitext', { exact: true }).inputValue()).startsWith('Bewehrung Treppenlauf'), 'Freitext verloren');
 const order = await page.locator('[data-block]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block').split('-')[0]));
-expect(order.join() === 'projekt,zeit,check,bem,freitext,skizze,erg,fotos', 'Reihenfolge: ' + order);
+expect(order.join() === 'projekt,zeit,check,bem,erg,freitext,skizze,fotos', 'Reihenfolge: ' + order);
 const skPx = await page.locator('[data-block^="skizze-"] canvas').evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
 expect(skPx > 100, 'Skizze nach Reload leer');
 step('Nach Neuladen: Reihenfolge, Text, Skizze (' + skPx + ' Pixel), Fotos vorhanden');
@@ -117,19 +113,20 @@ await page.getByRole('button', { name: 'Alles i.O.' }).click().catch(() => {});
 await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
 await page.getByRole('button', { name: /zur Unterschrift/i }).click();
 await page.locator('.blatt').first().waitFor();
-expect((await page.locator('.blatt').nth(1).innerText()).includes('Fotos:'), 'Fotos nicht auf der Folgeseite');
+expect((await page.locator('.blatt').count()) === 1, 'Folgeseite mit Fotos vorhanden');
 expect(await page.locator('.blatt .bl-logo').first().isVisible(), 'Logo fehlt im Blatt');
 const blattTxt = (await page.locator('.blatt').allInnerTexts()).join('\n');
-expect(blattTxt.includes('Freitext:') && blattTxt.includes('Skizze:') && blattTxt.includes('Fotos:') && blattTxt.includes('Feld C–D, Distanzklötze'), 'Bausteine fehlen im Blatt');
-expect((await page.locator('.blatt .bl-bilder img').count()) === 4, 'Bilder im Blatt: ' + (await page.locator('.blatt .bl-bilder img').count()));
+expect(blattTxt.includes('Freitext:') && blattTxt.includes('Skizze:') && !blattTxt.includes('Fotos'), 'Bausteine im Blatt: ' + blattTxt);
+expect((await page.locator('.blatt .bl-bilder img').count()) === 2, 'Bilder im Blatt: ' + (await page.locator('.blatt .bl-bilder img').count()));
 await page.screenshot({ path: out + '/42-blatt.png', fullPage: true });
-step('Protokollblatt: Logo, Freitext, Skizze, 2 Fotos');
+step('Protokollblatt: Logo, Freitext, Skizze, keine Fotos');
 await page.goto(page.url().replace('/durchsicht', '/pdf'));
 await page.locator('.pdf-pages[data-seiten]:not([data-seiten=""])').waitFor({ timeout: 20000 });
 const seiten = await page.locator('.pdf-pages').getAttribute('data-seiten');
 await page.locator('.pdf-page').nth(0).screenshot({ path: out + '/43-pdf-s1.png' });
 await page.locator('.pdf-page').nth(1).screenshot({ path: out + '/44-pdf-s2.png' }).catch(() => {});
-step('PDF mit Bausteinen: ' + seiten + ' Seiten');
+expect(seiten === '1', 'PDF-Seiten: ' + seiten);
+step('PDF mit Bausteinen, ohne Fotos: ' + seiten + ' Seite');
 
 if (errors.length) { console.log(errors.join('\n')); process.exitCode = 1; } else console.log('Keine Fehler in der Konsole');
 await browser.close();

@@ -2,6 +2,7 @@ import { updateSettings } from '../data/db';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { todayIso } from '../lib/format';
 import { kopieren, shareOrDownload } from '../lib/share';
+import { Eingabe } from '../ui/Eingabe';
 import { useToast } from '../ui/Toast';
 
 // «Mail an mich einrichten». Vorlage: Screen «mail» im Prototyp.
@@ -52,7 +53,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
         <label htmlFor="mail-adr" style={{ fontWeight: 500 }}>
           Eigene E-Mail-Adresse (Empfänger)
         </label>
-        <input id="mail-adr" className="input big" type="email" value={settings.email} placeholder="name@firma.ch" onChange={(e) => updateSettings({ email: e.target.value })} />
+        <Eingabe id="mail-adr" className="input big" type="email" value={settings.email} placeholder="name@firma.ch" onWert={(v) => updateSettings({ email: v })} />
       </div>
       <p style={{ margin: 0, fontSize: 18, lineHeight: 1.5 }}>
         Einmal einrichten: Danach erscheinst du im Teilen-Menü von Android als Direktziel. «Per Mail an mich senden» schickt das PDF dann mit zwei Tipps an <strong>{mail}</strong>.
