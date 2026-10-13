@@ -72,7 +72,8 @@ step('Ingenieur unterschrieben, PNG zugeschnitten ' + dims.join('×') + ' px');
 
 // Polier mit Vertretung
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
-expect((await page.getByLabel('Name Polier').inputValue()) === 'Gertrud', 'Polier nicht vorbelegt');
+expect((await page.getByLabel('Polier', { exact: true }).innerText()).trim() === 'Polier: Gertrud', 'Polier nicht aus dem Objekt');
+expect((await page.locator('.sign-kopf input:not([aria-label="Name der Vertretung"]), .sign-kopf select, .sign-kopf datalist').count()) === 0, 'Polier als Eingabe/Auswahl');
 await page.getByRole('checkbox', { name: 'Vertreten durch' }).click();
 await page.getByLabel('Name der Vertretung').fill('Max Muster');
 await page.mouse.move(box.x + 150, box.y + 200); await page.mouse.down();

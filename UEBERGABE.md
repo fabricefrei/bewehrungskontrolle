@@ -112,10 +112,11 @@ scripts/icons.mjs             Icon-CSS-Generator
 - Autosave: lokale Kopie, Speichern nach 400 ms und beim Verlassen; vor dem Wechsel zu Durchsicht/Vorschau wird gewartet (`flush`).
 
 **Unterschrift:** «Protokoll abschliessen» → Dialog (offene Punkte mit «Springen ›») → Durchsicht (Blatt mit Visum-Feldern, ohne Zurück-Knopf oben, Dateiname unten).
-- Kontrolle durch: «Hinterlegte Unterschrift» oder «Unterschreiben»; Unternehmer: Unterschrift, «Nicht anwesend», «Verweigert»; bei beiden «Vertreten durch» → «Name i.V. von …».
+- Kontrolle durch: «Hinterlegte Unterschrift» oder «Unterschreiben», **ohne Vertretung** (wer kontrolliert, trägt den eigenen Namen in «Kontrolliert durch» ein). Alte Daten mit `ing.vertreter` werden weiterhin als «… i.V. von …» angezeigt.
+- Unternehmer: der Polier aus Projekt/Objekt steht fest (keine Eingabe, keine Auswahl); sonst «Vertreten durch» mit Namen → «Name i.V. von Polier». Ohne erfassten Polier ist «Vertreten durch» Pflicht. Dazu «Nicht anwesend», «Verweigert».
 - Unterschriftsfeld: Pointer Events, Stiftdruck, Handballen-Erkennung (nach erstem Stift werden Finger ignoriert), Querformat am Handy als Vollbild.
 - Zurück zur Bearbeitung nach dem Unterschreiben: unterschriebene Fassung bleibt (Status `ersetzt`), Bearbeitung in neuer Revision `Rev. n`. Ein unterschriebener Entwurf ist im Editor gesperrt.
-- Abschliessen (Visa 2/2): Status `abgeschlossen`, Endzeit, Firmenangaben eingefroren → Screen «Abschliessen und senden»: Häkchen «Protokoll (PDF)» (Standard an) und «Fotos (ZIP)» (Standard aus; komprimiert 2000 px/JPEG 80 % oder Originalgrösse), «Fotos nicht löschen» (sonst gilt die Frist aus den Einstellungen), Grösse der Auswahl, Warnung über der Mail-Grenze. Nur zwei Aktionen: «Senden» (Teilen-Menü, z.B. Outlook, OneDrive) und «Später senden» (bleibt in der App, zurück zum Projekt, erscheint auf der Startseite unter «Zu senden»). Dazu klein «PDF ansehen» und «Korrigieren» = neue Revision.
+- Abschliessen (Visa 2/2): Status `abgeschlossen`, Endzeit, Firmenangaben eingefroren → Screen «Abschliessen und senden»: Häkchen «Protokoll (PDF)» (Standard an) und «Fotos (ZIP)» (Standard aus; komprimiert 2000 px/JPEG 80 % oder Originalgrösse), «Fotos nicht löschen» (sonst gilt die Frist aus den Einstellungen), Grösse der Auswahl, Warnung über der Mail-Grenze. Nur zwei Aktionen: «Senden» (Teilen-Menü, z.B. Outlook, OneDrive) und «Später senden» (bleibt in der App, zurück zum Projekt, erscheint auf der Startseite unter «Zu senden»). Die Ansicht bleibt nach dem Senden gleich (nochmals senden, Fotos separat, später senden); «Nochmals senden» in der Projektliste öffnet sie wieder. Dazu klein «PDF ansehen» und «Korrigieren» = neue Revision.
 
 **PDF und Vorschau-Blatt** (gleicher Aufbau): A4, Kopf (Logo oder Firmenname, Adresse rechts), Projektangaben zweispaltig mit «Schlüssel: Wert» auf einer Zeile, **keine Checkliste** (nur ihre Anmerkungen in den Kontrollbemerkungen, mehrere pro Prüfpunkt mit «•» untereinander, Skizzen darunter), Freitext/Skizze, dann am Fuss der Seite Kontrollbeurteilung (Kästchen mit Kreuz, nur gewählte Massnahme), Hinweis, Visum, Ablage; Fusszeile Dateiname + «Seite x von y». Keine Fotos. Entwürfe tragen «ENTWURF». Passt der Fussbereich nicht auf Seite 1, beginnt er oben auf Seite 2.
 
@@ -176,7 +177,9 @@ scripts/icons.mjs             Icon-CSS-Generator
 | 11 | Fotos (Konzept «Feedback Fotos» und «Fotos löschen») | siehe Abschnitt 5 «Fotos» und «Versand» |
 | 12 | (Nachtrag) Am Handy kein Umschalter Text/Stift | Bemerkungsfeld am Handy nur Text |
 | 13 | (Nachtrag) Abschluss nur «Senden» (Teilen-Menü) und «Später senden» (in der App), kein Löschen dort, aber «Fotos nicht löschen» | umgesetzt, «Speichern» (Download) entfällt |
+| 14 | (Nachtrag) Unterschrift: Ingenieur ohne Vertretung; Polier ohne Auswahl, nur aus Projekt/Objekt oder «Vertreten durch» | umgesetzt |
+| 15 | (Nachtrag) Abschluss-Ansicht bleibt nach dem Senden gleich; «Nochmals senden» in der Projektliste öffnet sie | «Senden» und «Später senden» immer sichtbar, nur ein Vermerk «Gesendet …» kommt dazu; «Später senden» setzt `spaeter` → wieder unter «Zu senden» (`zuSenden()`), bis erneut gesendet wird |
 
-Diese Entscheide sind neuer als `design/Designentscheidungen.md` und gehen dort vor, wo sie widersprechen (Checkliste im PDF, Ziehgriff, Baustein «Fotos» mit Folgeseiten).
+Diese Entscheide sind neuer als `design/Designentscheidungen.md` und gehen dort vor, wo sie widersprechen (Checkliste im PDF, Ziehgriff, Baustein «Fotos» mit Folgeseiten, «Vertreten durch» bei beiden Unterschriften).
 
 Offen bzw. bewusst so gelöst: Leerschläge im Dateinamen bleiben echte Leerschläge (im Beispiel des Nutzers stand «Decke-1OG» mit Bindestrich – falls Bindestriche gewünscht sind, nur `dateiStamm` anpassen). Bildtexte alter Fotos gehen bei der Übernahme verloren (Fotos haben keinen Text mehr).

@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, fotoGruppe, getSettings, nextBk, startWerte, uid } from '../data/db';
 import { fotoFrist, fotoStand } from '../lib/fotos';
-import { sendeProtokoll } from '../lib/versand';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
-import { geprueft, gesperrt } from '../data/editor';
+import { geprueft, gesperrt, zuSenden } from '../data/editor';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
@@ -47,7 +46,6 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
       behalten,
     );
   };
-  const senden = async (k: Kontrolle) => settings && (await sendeProtokoll(k, projekt, settings, toast));
   // Neue Kontrolle mit Objekt, Bauteil, Plan und Block-Anordnung einer früheren, als vorbereiteter Entwurf
   const alsBasis = async (k: Kontrolle) => {
     const now = Date.now();
@@ -221,13 +219,13 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                     <span className="pill" style={{ fontSize: 14, fontWeight: 500, background: bg, color: fg }}>
                       {txt}
                     </span>
-                    {k.sentAt ? (
-                      <span className="pill pill-badge" style={{ fontSize: 14 }}>
-                        gesendet {fmtTimestamp(k.sentAt)}
-                      </span>
-                    ) : (
+                    {zuSenden(k) ? (
                       <span className="pill pill-warn" style={{ fontSize: 14 }}>
                         zu senden
+                      </span>
+                    ) : (
+                      <span className="pill pill-badge" style={{ fontSize: 14 }}>
+                        gesendet {fmtTimestamp(k.sentAt)}
                       </span>
                     )}
                     </>
@@ -240,8 +238,9 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                     PDF
                   </button>
                   {k.status === 'abgeschlossen' && (
-                    <button className="btn btn-secondary btn-48" onClick={() => senden(k)}>
-                      {k.sentAt ? 'Erneut senden' : 'Senden'}
+                    // Öffnet «Abschliessen und senden» mit allen Optionen (Fotos, später senden)
+                    <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                      {k.sentAt ? 'Nochmals senden' : 'Senden'}
                     </button>
                   )}
                   <button className="btn btn-secondary btn-sq" aria-label="Weitere Aktionen" onClick={() => setMenuFor(menuFor === k.id ? null : k.id)}>

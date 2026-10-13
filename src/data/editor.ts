@@ -117,6 +117,9 @@ export function bemerkungsTeile(zeilen: { id: string; text: string; zeichnung?: 
   return zeilen.map((z) => ({ id: z.id, text: z.text, punkt: zeilen.length > 1, ...(z.zeichnung ? { zeichnung: z.zeichnung } : {}) }));
 }
 
+/** Steht unter «Zu senden»: abgeschlossen und noch nie gesendet oder auf «Später senden» gelegt */
+export const zuSenden = (k: Pick<Kontrolle, 'status' | 'sentAt' | 'spaeter'>) => k.status === 'abgeschlossen' && (!k.sentAt || !!k.spaeter);
+
 /** Abgeschlossen oder durch eine Revision ersetzt: nur noch ansehen */
 export const gesperrt = (k: Pick<Kontrolle, 'status'>) => k.status === 'abgeschlossen' || k.status === 'ersetzt';
 export const unterschrieben = (k: Pick<Kontrolle, 'ing' | 'unt'>) => !!(k.ing || k.unt);

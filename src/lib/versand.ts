@@ -59,7 +59,7 @@ export async function sendeProtokoll(k: Kontrolle, p: Projekt | undefined, s: Se
   if (kopiert) toast('Adresse kopiert – im Mailprogramm einfügen');
   const r = await shareOrDownload(d.teilen, mailBetreff(k, p), { text: mailText(k, p, { pdf: a.pdf, fotos: a.fotos.length }) });
   if (r !== 'shared') return false;
-  if (a.pdf) await db.kontrollen.update(k.id, { sentAt: Date.now() });
+  if (a.pdf) await db.kontrollen.update(k.id, { sentAt: Date.now(), spaeter: undefined });
   if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
   toast(s.email ? 'Gesendet an ' + s.email : 'Geteilt');
   return true;

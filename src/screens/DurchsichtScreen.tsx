@@ -237,7 +237,8 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
     navigate({ name: 'kontrolle', id: rev.id });
   });
   // Auf der Baustelle ohne Zeit oder Netz: das Protokoll bleibt mit den Fotos in der App und wird später gesendet
-  const spaeter = () => {
+  const spaeter = async () => {
+    await db.kontrollen.update(k.id, { spaeter: true });
     toast('Abgelegt unter «Zu senden». Später senden, z.B. im Büro.');
     goBack({ name: 'projekt', id: k.projektId });
   };
@@ -253,15 +254,15 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>
             {dateiName(k, projekt)}
           </span>
+          {/* Nach dem Senden bleibt die Ansicht gleich (nochmals senden, Fotos separat, später senden); nur dieser Vermerk kommt dazu */}
+          {k.sentAt && (
+            <span className="versand-gesendet">
+              <i className="ph ph-check-circle" aria-hidden /> Gesendet {fmtTimestamp(k.sentAt)}
+              {k.spaeter ? ' · wieder unter «Zu senden»' : ''}
+            </span>
+          )}
         </div>
       </div>
-      {k.sentAt && (
-        <div className="sent-bar">
-          <i className="ph ph-check-circle" style={{ fontSize: 26 }} aria-hidden />
-          Gesendet {fmtTimestamp(k.sentAt)}
-          {settings.email ? ' an ' + settings.email : ''}
-        </div>
-      )}
 
       <div className="auswahl" role="group" aria-label="Was mitgeht">
         <label className="auswahl-zeile">
@@ -323,19 +324,17 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <button className="btn btn-primary versand-btn" disabled={busy || leer} onClick={senden}>
             <span className="versand-btn-title">
               <i className="ph ph-paper-plane-tilt" aria-hidden />
-              {k.sentAt ? 'Erneut senden' : 'Senden'}
+              Senden
             </span>
             <span style={{ fontSize: 15, fontWeight: 400 }}>Teilen-Menü: Outlook, OneDrive, Mail …</span>
           </button>
-          {!k.sentAt && (
-            <button className="btn btn-secondary versand-btn" disabled={busy} onClick={spaeter}>
-              <span className="versand-btn-title">
-                <i className="ph ph-clock" aria-hidden />
-                Später senden
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 400 }}>In der App ablegen, mit den Fotos</span>
-            </button>
-          )}
+          <button className="btn btn-secondary versand-btn" disabled={busy} onClick={spaeter}>
+            <span className="versand-btn-title">
+              <i className="ph ph-clock" aria-hidden />
+              Später senden
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 400 }}>In der App ablegen, mit den Fotos</span>
+          </button>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
           «Senden» öffnet das Teilen-Menü des Geräts. Dort z.B. Outlook, OneDrive oder dich selbst als Direktziel wählen. «Später senden» behält das Protokoll in der App; es steht dann auf der

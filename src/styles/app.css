@@ -1039,6 +1039,9 @@ textarea.input.big {
 .sign-screen .hint-bar {
   margin: 0;
 }
+.sign-polier {
+  font-size: 17px;
+}
 .sign-title {
   margin: 0;
   font-size: 28px;
@@ -1349,6 +1352,15 @@ textarea.input.big {
 }
 .versand-btn-title i {
   font-size: 26px;
+}
+.versand-gesendet {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ok-ink);
+  font-size: 15px;
+  font-weight: 500;
 }
 .sent-bar {
   display: flex;

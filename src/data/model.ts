@@ -135,6 +135,7 @@ export interface Kontrolle {
   ing?: Unterschrift;
   unt?: Unterschrift;
   sentAt?: number;
+  spaeter?: boolean; // «Später senden» gewählt: steht unter «Zu senden», bis wieder gesendet wird
   closedAt?: number;
   revVon?: string; // ID des abgeschlossenen Protokolls, das mit dieser Revision korrigiert wird
   fotoGruppe?: string; // Schlüssel der Fotos (FotoDatei.gruppe); fehlt er, gilt die eigene ID
