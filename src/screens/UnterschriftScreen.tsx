@@ -23,8 +23,10 @@ export function UnterschriftScreen(props: Props) {
   const pad = useRef<SignaturPadApi>(null);
   const [anzahl, setAnzahl] = useState(0);
   const [name, setName] = useState(k?.unt?.name ?? k?.polier ?? '');
-  const [vertr, setVertr] = useState(!!k?.unt?.vertreter);
-  const [vertrName, setVertrName] = useState(k?.unt?.vertreter ?? '');
+  // «Vertreten durch» gibt es bei beiden Unterschriften (Designentscheid)
+  const bisher = wer === 'ing' ? k?.ing : k?.unt;
+  const [vertr, setVertr] = useState(!!bisher?.vertreter);
+  const [vertrName, setVertrName] = useState(bisher?.vertreter ?? '');
   const [alsHinterlegt, setAlsHinterlegt] = useState(!settings.unterschrift);
 
   const zurueck = () => (k ? goBack({ name: 'kontrolle', id: k.id, view: 'durchsicht' }) : goBack({ name: 'einstellungen' }));
@@ -42,8 +44,9 @@ export function UnterschriftScreen(props: Props) {
       await updateSettings({ unterschrift: img });
       toast('Unterschrift hinterlegt');
     } else if (wer === 'ing') {
-      await db.kontrollen.update(k!.id, { ing: { img, name: k!.kontrolleur, at: Date.now(), status: 'signed' }, updatedAt: Date.now() });
-      if (alsHinterlegt) await updateSettings({ unterschrift: img });
+      await db.kontrollen.update(k!.id, { ing: { img, name: k!.kontrolleur, vertreter, at: Date.now(), status: 'signed' }, updatedAt: Date.now() });
+      // Die Unterschrift einer Vertretung wird nicht als eigene hinterlegt
+      if (alsHinterlegt && !vertreter) await updateSettings({ unterschrift: img });
     } else {
       if (!untName && !vertreter) return toast('Name des Poliers fehlt');
       await speichereUnt({ img, name: untName, vertreter, at: Date.now(), status: 'signed' });
@@ -56,28 +59,33 @@ export function UnterschriftScreen(props: Props) {
     zurueck();
   };
 
-  const unterzeichner = wer === 'unt' ? (vertreter ? vertreter + (untName ? ' i.V. von ' + untName : '') : untName || 'Polier') : wer === 'ing' ? k?.kontrolleur : [settings.name, settings.funktion].filter(Boolean).join(', ');
+  const iv = (name?: string) => (vertreter ? vertreter + (name ? ' i.V. von ' + name : '') : name);
+  const unterzeichner = wer === 'unt' ? iv(untName) || 'Polier' : wer === 'ing' ? iv(k?.kontrolleur) : [settings.name, settings.funktion].filter(Boolean).join(', ');
   const caption = [unterzeichner, wer === 'unt' ? p?.unt : ''].filter(Boolean).join(', ') + ' · ' + fmtDatum(k?.datum ?? todayIso());
 
   return (
     <div className="sign-screen">
       <div className="hint-bar only-portrait">
         <i className="ph ph-device-rotate" style={{ fontSize: 22 }} aria-hidden />
-        Querformat empfohlen: Tablet drehen für mehr Platz zum Unterschreiben.
+        <span style={{ flex: 1 }}>Querformat empfohlen: Gerät drehen für mehr Platz zum Unterschreiben.</span>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="sign-kopf">
         <h2 className="sign-title">
           {wer === 'unt' ? 'Unterschrift Polier' : wer === 'ing' ? 'Unterschrift Kontrolle durch' : 'Eigene Unterschrift hinterlegen'}
           {unterzeichner && wer !== 'unt' ? ' – ' + unterzeichner : ''}
         </h2>
-        {wer === 'unt' && (
+        {wer !== 'hinterlegen' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px 20px', flexWrap: 'wrap' }}>
-            <input className="input ed-input" style={{ width: 320, maxWidth: '100%' }} aria-label="Name Polier" placeholder="Name Polier" list="sig-poliere" value={name} onChange={(e) => setName(e.target.value)} />
-            <datalist id="sig-poliere">
-              {namen.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
+            {wer === 'unt' && (
+              <>
+                <input className="input ed-input" style={{ width: 320, maxWidth: '100%' }} aria-label="Name Polier" placeholder="Name Polier" list="sig-poliere" value={name} onChange={(e) => setName(e.target.value)} />
+                <datalist id="sig-poliere">
+                  {namen.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              </>
+            )}
             <button role="checkbox" aria-checked={vertr} className="checkbox" onClick={() => setVertr(!vertr)}>
               <span className="checkbox-box">{vertr && <i className="ph ph-check" aria-hidden />}</span>
               Vertreten durch
@@ -85,7 +93,7 @@ export function UnterschriftScreen(props: Props) {
             {vertr && <input className="input ed-input" style={{ width: 300, maxWidth: '100%' }} aria-label="Name der Vertretung" placeholder="Name der Vertretung" autoFocus value={vertrName} onChange={(e) => setVertrName(e.target.value)} />}
           </div>
         )}
-        {wer === 'ing' && !settings.unterschrift && (
+        {wer === 'ing' && !settings.unterschrift && !vertr && (
           <button role="checkbox" aria-checked={alsHinterlegt} className="checkbox" onClick={() => setAlsHinterlegt(!alsHinterlegt)}>
             <span className="checkbox-box">{alsHinterlegt && <i className="ph ph-check" aria-hidden />}</span>
             Auch als hinterlegte Unterschrift speichern
@@ -100,7 +108,7 @@ export function UnterschriftScreen(props: Props) {
         <span className="sig-caption">{caption}</span>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="sign-knoepfe">
         {wer === 'unt' && (
           <>
             <button className="btn btn-secondary" onClick={() => ohneUnterschrift('abwesend')} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
@@ -111,6 +119,9 @@ export function UnterschriftScreen(props: Props) {
             </button>
           </>
         )}
+        <button className="btn btn-secondary nur-kompakt" onClick={zurueck} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
+          Abbrechen
+        </button>
         <div style={{ flex: 1 }} />
         <button className="btn btn-secondary" disabled={!anzahl} onClick={() => pad.current?.rueckgaengig()} style={{ height: 56, padding: '0 18px', fontSize: 17, gap: 8 }}>
           <i className="ph ph-arrow-counter-clockwise" style={{ fontSize: 20 }} aria-hidden />

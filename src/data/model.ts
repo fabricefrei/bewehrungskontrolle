@@ -1,7 +1,6 @@
 // Datenmodell der App. Alles wird lokal in IndexedDB gespeichert (siehe db.ts).
 
 export type Mode = 'dunkel' | 'hell' | 'sonnenlicht';
-export type EditorLayout = 'einspaltig' | 'geteilt' | 'fokus';
 
 export interface Objekt {
   name: string; // leer, wenn das Projekt keine Objekte nutzt (nur Poliere)
@@ -21,7 +20,8 @@ export interface Projekt {
   createdAt: number;
 }
 
-export type KontrollStatus = 'vorbereitet' | 'entwurf' | 'abgeschlossen';
+/** ersetzt: unterschriebene Fassung, die nach dem Zurückgehen in die Bearbeitung durch eine Revision ersetzt wurde */
+export type KontrollStatus = 'vorbereitet' | 'entwurf' | 'abgeschlossen' | 'ersetzt';
 export type PunktStatus = 'ok' | 'm' | 'nr'; // i.O. / Mangel / nicht relevant
 export type Ergebnis = 'gruen' | 'orange';
 export type Massnahme = 'beheben' | 'foto' | 'kontrolle';
@@ -32,6 +32,7 @@ export interface BemerkungsZeile {
   pos: string;
   text: string;
   quelle?: string; // Prüfpunkt-ID, wenn aus der Checkliste gespiegelt
+  zeichnung?: Zeichnung; // Skizze zur Bemerkung (Zeichenmodus)
 }
 
 export interface Pendenz {
@@ -99,10 +100,11 @@ export interface Kontrolle {
   betonDatum?: string; // ISO-Datum; leer = nächster Arbeitstag
   punkte: Record<string, PunktStatus>;
   bemerkungen: Record<string, string>; // Anmerkung pro Prüfpunkt
+  skizzen?: Record<string, Zeichnung>; // Skizze zur Anmerkung pro Prüfpunkt
   zeilen: BemerkungsZeile[];
   ergebnis?: Ergebnis;
   massnahme?: Massnahme;
-  pendenzen: Pendenz[];
+  pendenzen: Pendenz[]; // nicht mehr verwendet (Designentscheid: keine separate Pendenzenliste), für alte Daten behalten
   bloecke?: BlockCfg[];
   bausteine?: Record<string, Baustein>; // Inhalte der eingefügten Bausteine, nach Block-ID
   ing?: Unterschrift;
@@ -126,7 +128,7 @@ export interface Settings {
   adresse: string;
   hinweis: string;
   mode: Mode;
-  layout?: EditorLayout;
+  mailTestAt?: number; // Test-PDF über «Mail an mich einrichten» geteilt
   logo?: string; // Firmenlogo für Protokoll und PDF (Data-URL)
   unterschrift?: string; // hinterlegte Unterschrift des Ingenieurs (PNG als Data-URL)
   maengel: Record<string, string[]>; // häufige Mängel pro Prüfpunkt

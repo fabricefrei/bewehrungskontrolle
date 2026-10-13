@@ -42,6 +42,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
     const bytes = await erzeugePdf(k, p, { firma: settings.firma, adresse: settings.adresse, hinweis: settings.hinweis, logo: settings.logo });
     if (settings.email && (await kopieren(settings.email))) toast('Adresse kopiert – im Mailprogramm einfügen');
     const r = await shareOrDownload(new File([bytes as BlobPart], 'Test-Baukontrolle.pdf', { type: 'application/pdf' }), 'Baukontrolle – Test', { text: 'Test-PDF der App Baukontrolle.' });
+    if (r === 'shared') await updateSettings({ mailTestAt: Date.now() });
     if (r === 'downloaded') toast('Teilen nicht verfügbar – Test-PDF heruntergeladen');
   };
 

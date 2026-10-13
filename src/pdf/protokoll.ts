@@ -3,7 +3,7 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../data/catalog';
-import { betonDatumOf, dateiName, gespiegelt, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../data/editor';
+import { betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../data/editor';
 import type { Kontrolle, Projekt, PunktStatus } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 
@@ -20,6 +20,7 @@ export interface PdfExtra {
   titel: string;
   text?: string;
   bilder: { src: string; text?: string; rahmen?: boolean }[];
+  anhang?: boolean; // Fotos: auf Folgeseiten nach dem Protokoll
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -192,6 +193,11 @@ interface Cell {
   fill?: ReturnType<typeof rgb>;
 }
 
+/** Höhe einer Tabellenzeile, ohne zu zeichnen */
+function rowHoehe(L: Layout, widths: number[], cells: Cell[]): number {
+  return Math.max(...cells.map((c, i) => Math.max(c.minH ?? 0, (c.runs ? L.runs(c.runs, widths[i] - 2 * PAD).length : 0) * LH + 2 * PAD - 2)));
+}
+
 /** Tabellenzeile mit Rahmen; bricht auf die nächste Seite um, wenn sie nicht passt */
 async function row(L: Layout, widths: number[], cells: Cell[], onNewPage?: () => Promise<void>) {
   const x0 = M.l;
@@ -225,7 +231,8 @@ async function bildEinpassen(L: Layout, src: string, x: number, yTop: number, ma
   return h;
 }
 
-export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFirma, extras: PdfExtra[] = []): Promise<Uint8Array> {
+/** skizzen: Bilder (Data-URL) zu Anmerkungen (Prüfpunkt-ID) und Bemerkungszeilen (Zeilen-ID) */
+export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFirma, extras: PdfExtra[] = [], skizzen: Record<string, string> = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(pdfText('Baukontrolle ' + k.bk));
   doc.setAuthor(pdfText(k.kontrolleur ?? ''));
@@ -290,18 +297,39 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
       await row(L, [W * 0.76, W * 0.24], [{ runs: [{ text: pruefpunktLabel(g.title, it.label) }] }, { runs: [{ text: v ? ST_TXT[v] : 'nicht geprüft', bold: v === 'm' }] }]);
     }
 
-  // Kontrollbemerkungen
-  const bem = [...gespiegelt(k).map((m) => ({ pos: m.pos, text: m.text })), ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim())];
+  // Kontrollbemerkungen (Skizzen zu Anmerkungen und Zeilen erscheinen unter dem Text)
+  const bem = [
+    ...gespiegelt(k).map((m) => ({ pos: m.pos, text: m.text, bild: skizzen[m.id] })),
+    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ pos: z.pos, text: z.text, bild: skizzen[z.id] })),
+  ];
   if (bem.length) {
     heading(L, 'Kontrollbemerkungen:');
     const bw = [W * 0.34, W * 0.66];
     const kopf = async () => row(L, bw, [{ runs: [{ text: 'Bauteil / Position', bold: true }], fill: HEAD_BG }, { runs: [{ text: 'Bemerkung', bold: true }], fill: HEAD_BG }]);
     await kopf();
-    for (const r of bem) await row(L, bw, [{ runs: [{ text: r.pos }] }, { runs: [{ text: r.text }] }], kopf);
+    for (const r of bem) {
+      const img = r.bild ? await L.image(r.bild) : null;
+      const textLines = r.text.trim() ? L.runs([{ text: r.text }], bw[1] - 2 * PAD).length : 0;
+      const imgW = bw[1] - 2 * PAD;
+      const imgH = img ? Math.min(90, (img.height / img.width) * imgW) : 0;
+      await row(
+        L,
+        bw,
+        [
+          { runs: [{ text: r.pos }] },
+          {
+            runs: r.text.trim() ? [{ text: r.text }] : undefined,
+            minH: textLines * LH + 2 * PAD + (img ? imgH + 4 : 0),
+            draw: img ? async (x, yTop) => void (await bildEinpassen(L, r.bild!, x + PAD, yTop - PAD - textLines * LH - (textLines ? 2 : 0), imgW, imgH)) : undefined,
+          },
+        ],
+        kopf,
+      );
+    }
   }
 
-  // Zusätzliche Bausteine (Freitext, Skizze, Fotos)
-  for (const e of extras) {
+  // Bausteine Freitext und Skizze im Fluss, Fotos als Anhang auf Folgeseiten
+  const zeichneExtra = async (e: PdfExtra) => {
     // Überschrift nicht allein am Seitenende stehen lassen: mit der ersten Zeile bzw. dem ersten Bild zusammenhalten
     const erstesBild = e.bilder[0] && (await L.image(e.bilder[0].src));
     const ersteH = e.text?.trim() ? LH * 2 : erstesBild ? Math.min(e.bilder.length > 1 ? 220 : 320, (erstesBild.height / erstesBild.width) * (e.bilder.length > 1 ? (W - 12) / 2 : W)) : 0;
@@ -337,44 +365,16 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
       }
       L.y -= h;
     }
-  }
+  };
+  for (const e of extras.filter((x) => !x.anhang)) await zeichneExtra(e);
 
-  // Kontrollbeurteilung
-  L.y -= 6;
+  // Fussbereich: Kontrollbeurteilung, Hinweistext, Visum und Ablage stehen am Fuss der Seite (Designentscheid)
   const ergRuns: Run[] = [{ text: k.ergebnis ? ERG_TXT[k.ergebnis] : 'Nicht beurteilt' }];
   const massn = MASSNAHMEN.find((m) => m.id === k.massnahme);
   if (k.ergebnis === 'orange' && massn) ergRuns.push({ text: '\n' + massn.text });
   const ergX = M.l + W * 0.3;
-  const ergW = W * 0.7 - 18;
-  const ergLines = L.runs(ergRuns, ergW);
-  const pend = k.pendenzen.filter((x) => x.was.trim());
-  const pendLines = pend.length
-    ? L.runs([{ text: 'Pendenzen', bold: true }, ...pend.map((x, i) => ({ text: `\n${i + 1}) ${x.was}${x.wer ? ' – ' + x.wer : ''}${x.bis ? ' – bis ' + fmtDatum(x.bis) : ''}` }))], W * 0.7)
-    : [];
-  L.ensure((ergLines.length + pendLines.length) * LH + 20);
-  L.text('Kontrollbeurteilung:', M.l, L.y - 10.5, { bold: true, size: 10.5 });
-  L.rect(ergX, L.y - 10.5, 9, 9);
-  if (k.ergebnis) {
-    L.page.drawLine({ start: { x: ergX + 1.5, y: L.y - 9 }, end: { x: ergX + 7.5, y: L.y - 3 }, thickness: 1.2, color: INK });
-    L.page.drawLine({ start: { x: ergX + 1.5, y: L.y - 3 }, end: { x: ergX + 7.5, y: L.y - 9 }, thickness: 1.2, color: INK });
-  }
-  L.drawRuns(ergLines, ergX + 16, L.y + 1);
-  L.y -= ergLines.length * LH + 6;
-  if (pendLines.length) {
-    L.page.drawLine({ start: { x: ergX, y: L.y }, end: { x: A4[0] - M.r, y: L.y }, thickness: 0.6, color: LINE });
-    L.drawRuns(pendLines, ergX, L.y - 2);
-    L.y -= pendLines.length * LH + 6;
-  }
-
-  // Hinweis
+  const ergLines = L.runs(ergRuns, W * 0.7 - 18);
   const hin = L.runs([{ text: f.hinweis, color: GREY }], W, 7.5);
-  L.ensure(hin.length * 9.7 + 8);
-  L.y -= 4;
-  L.drawRuns(hin, M.l, L.y, 7.5);
-  L.y -= hin.length * 9.7 + 8;
-
-  // Visum (nicht über einen Seitenumbruch trennen)
-  L.ensure(2 * 48 + 50);
   const vw = [W * 0.18, W * 0.34, W * 0.1, W * 0.38];
   const sig = (src?: string, txt?: string): Cell => ({
     minH: 46,
@@ -384,27 +384,52 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
     },
   });
   const zeitTxt = (at?: number) => '\n' + (at ? fmtTimestamp(at) : '–');
-  await row(L, vw, [
-    { runs: [{ text: 'Kontrolle durch:', bold: true }] },
-    { runs: [{ text: k.kontrolleur || '–' }, { text: zeitTxt(k.ing?.at), color: GREY }] },
-    { runs: [{ text: 'Visum:', bold: true }] },
-    sig(k.ing?.img),
-  ]);
   const untSt = k.unt?.status;
-  await row(L, vw, [
-    { runs: [{ text: 'Unternehmer:', bold: true }] },
-    { runs: [{ text: [untUnterzeichner(k), p?.unt].filter(Boolean).join(', ') || '–' }, { text: zeitTxt(k.unt?.at), color: GREY }] },
-    { runs: [{ text: 'Visum:', bold: true }] },
-    sig(k.unt?.img, untSt && untSt !== 'signed' ? UNT_TXT[untSt] : undefined),
-  ]);
-
-  // Ablage
-  L.y -= 10;
+  const visum: Cell[][] = [
+    [{ runs: [{ text: 'Kontrolle durch:', bold: true }] }, { runs: [{ text: ingUnterzeichner(k) || '–' }, { text: zeitTxt(k.ing?.at), color: GREY }] }, { runs: [{ text: 'Visum:', bold: true }] }, sig(k.ing?.img)],
+    [
+      { runs: [{ text: 'Unternehmer:', bold: true }] },
+      { runs: [{ text: [untUnterzeichner(k), p?.unt].filter(Boolean).join(', ') || '–' }, { text: zeitTxt(k.unt?.at), color: GREY }] },
+      { runs: [{ text: 'Visum:', bold: true }] },
+      sig(k.unt?.img, untSt && untSt !== 'signed' ? UNT_TXT[untSt] : undefined),
+    ],
+  ];
   const abl = VERTEILER.map((v) => '- ' + v);
-  L.ensure(abl.length * LH);
+  const ergH = 12 + Math.max(LH, ergLines.length * LH) + 6;
+  const hinH = 4 + hin.length * 9.7 + 8;
+  const visH = visum.reduce((n, cells) => n + rowHoehe(L, vw, cells), 0);
+  const ablH = 10 + abl.length * LH;
+  const fussH = ergH + hinH + visH + ablH;
+  // Passt er nicht mehr auf die Seite, beginnt er oben auf der nächsten (statt unter viel Leerraum)
+  if (L.y - fussH < M.b) L.newPage();
+  else L.y = M.b + fussH;
+
+  L.y -= 12;
+  L.text('Kontrollbeurteilung:', M.l, L.y - 10.5, { bold: true, size: 10.5 });
+  L.rect(ergX, L.y - 10.5, 9, 9);
+  if (k.ergebnis) {
+    L.page.drawLine({ start: { x: ergX + 1.5, y: L.y - 9 }, end: { x: ergX + 7.5, y: L.y - 3 }, thickness: 1.2, color: INK });
+    L.page.drawLine({ start: { x: ergX + 1.5, y: L.y - 3 }, end: { x: ergX + 7.5, y: L.y - 9 }, thickness: 1.2, color: INK });
+  }
+  L.drawRuns(ergLines, ergX + 16, L.y + 1);
+  L.y -= Math.max(LH, ergLines.length * LH) + 6;
+
+  L.y -= 4;
+  L.drawRuns(hin, M.l, L.y, 7.5);
+  L.y -= hin.length * 9.7 + 8;
+
+  for (const cells of visum) await row(L, vw, cells);
+
+  L.y -= 10;
   L.text('Ablage:', M.l, L.y - SIZE, { bold: true });
   abl.forEach((v, i) => L.text(v, M.l + W * 0.18, L.y - SIZE - i * LH));
   L.y -= abl.length * LH;
+
+  // Anhang: Fotos auf Folgeseiten
+  for (const e of extras.filter((x) => x.anhang)) {
+    L.newPage();
+    await zeichneExtra(e);
+  }
 
   // Fusszeile auf allen Seiten
   const pages = doc.getPages();

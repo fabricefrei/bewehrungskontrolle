@@ -3,8 +3,9 @@
 
 import { useMemo } from 'react';
 import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
-import { extrasFuer } from '../../pdf';
-import { betonDatumOf, dateiName, gespiegelt, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../../data/editor';
+import { extrasFuer, skizzenFuer } from '../../pdf';
+import type { PdfExtra } from '../../pdf/protokoll';
+import { betonDatumOf, dateiName, gesperrt, gespiegelt, ingUnterzeichner, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../../data/editor';
 import type { Kontrolle, Projekt, PunktStatus, Settings } from '../../data/model';
 import { fmtDatum, fmtTimestamp } from '../../lib/format';
 
@@ -20,7 +21,7 @@ export interface SignAktionen {
   untEntfernen: () => void;
 }
 
-export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen }) {
+export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen; zoom?: boolean }) {
   const wx = WETTER.find(([id]) => id === k.wetter)?.[1];
   const beton = betonDatumOf(k);
   const zeit = (k.von ?? '') + (k.bis ? '–' + k.bis : '') + ' Uhr';
@@ -33,15 +34,37 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
     ['Bauteil', k.bauteil || '–'],
     ...(p?.planOn ? ([['Plannummer', k.plan ? k.plan + (k.planIndex ? ', Index ' + k.planIndex : '') : '–']] as [string, string][]) : []),
   ];
-  const bem = [...gespiegelt(k).map((m) => ({ pos: m.pos, text: m.text })), ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim())];
+  // Skizzen vor den Bemerkungen berechnen: der Filter der Zeilen braucht sie
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const skizzen = useMemo(() => skizzenFuer(k), [k.skizzen, k.zeilen, k.punkte]);
+  const bem = [
+    ...gespiegelt(k).map((m) => ({ id: m.id, pos: m.pos, text: m.text })),
+    ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ id: z.id, pos: z.pos, text: z.text })),
+  ];
   const massn = MASSNAHMEN.find((m) => m.id === k.massnahme);
-  const entwurf = k.status !== 'abgeschlossen';
+  const entwurf = !gesperrt(k);
   // Bilder der Skizzen werden aus den Strichen erzeugt; nur neu rechnen, wenn sich die Bausteine ändern
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extras = useMemo(() => extrasFuer(k), [k.bausteine, k.bloecke]);
+  const zeigeExtra = (e: PdfExtra, i: number) => (
+    <div key={i} className="bl-stack">
+      <span className="bl-h">{e.titel}:</span>
+      {e.text?.trim() && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{e.text}</p>}
+      {e.bilder.length > 0 && (
+        <div className={'bl-bilder' + (e.bilder.length > 1 ? ' zwei' : '')}>
+          {e.bilder.map((b, j) => (
+            <figure key={j}>
+              <img src={b.src} alt={b.text || e.titel} className={b.rahmen ? 'rahmen' : undefined} />
+              {b.text && <figcaption>{b.text}</figcaption>}
+            </figure>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="blatt-wrap">
+    <div className={'blatt-wrap' + (zoom ? ' zoom' : '')}>
       <article className="blatt" aria-label="Protokoll">
         <div className="bl-kopf">
           {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma || 'Firma'}</span>}
@@ -130,7 +153,10 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
                 {bem.map((r, i) => (
                   <tr key={i}>
                     <td>{r.pos}</td>
-                    <td style={{ whiteSpace: 'pre-wrap' }}>{r.text}</td>
+                    <td style={{ whiteSpace: 'pre-wrap' }}>
+                      {r.text}
+                      {skizzen[r.id] && <img className="bl-skizze" src={skizzen[r.id]} alt={'Skizze ' + r.pos} />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -138,23 +164,9 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
           </div>
         )}
 
-        {extras.map((e, i) => (
-          <div key={i} className="bl-stack">
-            <span className="bl-h">{e.titel}:</span>
-            {e.text?.trim() && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{e.text}</p>}
-            {e.bilder.length > 0 && (
-              <div className={'bl-bilder' + (e.bilder.length > 1 ? ' zwei' : '')}>
-                {e.bilder.map((b, j) => (
-                  <figure key={j}>
-                    <img src={b.src} alt={b.text || e.titel} className={b.rahmen ? 'rahmen' : undefined} />
-                    {b.text && <figcaption>{b.text}</figcaption>}
-                  </figure>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+        {extras.filter((e) => !e.anhang).map(zeigeExtra)}
 
+        <div className="bl-fuss-bereich">
         <div className="bl-erg">
           <span className="bl-h">Kontrollbeurteilung:</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5em' }}>
@@ -165,20 +177,6 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
                 {k.ergebnis === 'orange' && massn && <span>{massn.text}</span>}
               </span>
             </div>
-            {k.pendenzen.some((x) => x.was.trim()) && (
-              <div className="bl-pend">
-                <span style={{ fontWeight: 800 }}>Pendenzen</span>
-                {k.pendenzen
-                  .filter((x) => x.was.trim())
-                  .map((x, i) => (
-                    <span key={i}>
-                      {i + 1}) {x.was}
-                      {x.wer && ' – ' + x.wer}
-                      {x.bis && ' – bis ' + fmtDatum(x.bis)}
-                    </span>
-                  ))}
-              </div>
-            )}
           </div>
         </div>
 
@@ -189,7 +187,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
             <tr>
               <td style={{ width: '18%', fontWeight: 700 }}>Kontrolle durch:</td>
               <td style={{ width: '34%' }}>
-                {k.kontrolleur}
+                {ingUnterzeichner(k)}
                 <br />
                 <span className="bl-k">{k.ing?.at ? fmtTimestamp(k.ing.at) : '–'}</span>
                 {sign && k.ing && (
@@ -260,11 +258,23 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
           </div>
         </div>
 
+        </div>
+
         <div className="bl-fuss">
           <span>{dateiName(k, p)}</span>
           <span>{k.bk}</span>
         </div>
       </article>
+      {/* Fotos werden wie im PDF auf Folgeseiten angehängt */}
+      {extras.some((e) => e.anhang) && (
+        <article className="blatt bl-folgeseite" aria-label="Anhang">
+          {extras.filter((e) => e.anhang).map(zeigeExtra)}
+          <div className="bl-fuss">
+            <span>{dateiName(k, p)}</span>
+            <span>{k.bk} · Anhang</span>
+          </div>
+        </article>
+      )}
     </div>
   );
 }

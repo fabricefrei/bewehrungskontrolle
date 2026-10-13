@@ -1,24 +1,37 @@
 import { useState } from 'react';
 import { db } from '../data/db';
-import { visaAnzahl } from '../data/editor';
+import { unterschrieben, visaAnzahl } from '../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtTimestamp } from '../lib/format';
 import { dateiName } from '../data/editor';
-import { neueRevision, revOf } from '../data/db';
+import { bkBasis, neueRevision, revOf } from '../data/db';
 import { mailBetreff, mailText, sendeProtokoll } from '../lib/versand';
 import { shareOrDownload } from '../lib/share';
 import { protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { ProtokollBlatt } from './kontrolle/ProtokollBlatt';
+import { ZoomUmschalter } from '../ui/ZoomUmschalter';
 
 // Durchsicht mit dem Polier und Unterschriften. Vorlage: Screen «signieren» im Prototyp.
-// Abgeschlossene Protokolle werden hier schreibgeschützt angezeigt.
+// Abgeschlossen: Screen «Abschliessen und senden» (ohne Blatt, PDF über «PDF ansehen»).
+// Ersetzt (unterschriebene Fassung vor einer Revision): Blatt schreibgeschützt.
 
 export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [zoom, setZoom] = useState(false);
   const closed = k.status === 'abgeschlossen';
+  const ersetzt = k.status === 'ersetzt';
+  const [revFrage, setRevFrage] = useState(false);
+  // Nach dem Unterschreiben bleibt die unterschriebene Fassung gespeichert; bearbeitet wird eine neue Revision
+  const zurBearbeitung = async () => {
+    if (!unterschrieben(k)) return goBack({ name: 'kontrolle', id: k.id });
+    const rev = await neueRevision(k);
+    setRevFrage(false);
+    toast('Unterschriebene Version «' + k.bk + '» gespeichert');
+    navigate({ name: 'kontrolle', id: rev.id }, true);
+  };
   const visa = visaAnzahl(k);
   const upd = (patch: Partial<Kontrolle>) => db.kontrollen.update(k.id, { ...patch, updatedAt: Date.now() });
 
@@ -39,7 +52,13 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
     <div className="ed">
       <div className="ed-scroll" style={{ background: 'var(--color-bg)' }}>
         {closed && <Versand k={k} projekt={projekt} settings={settings} />}
-        {!closed && !settings.unterschrift && !k.ing && (
+        {ersetzt && (
+          <div className="hint-bar">
+            <i className="ph ph-lock-simple" style={{ fontSize: 20 }} aria-hidden />
+            <span style={{ flex: 1 }}>Unterschriebene Fassung vom {fmtTimestamp(k.closedAt)}. Weiterbearbeitet in einer neueren Revision.</span>
+          </div>
+        )}
+        {!closed && !ersetzt && !settings.unterschrift && !k.ing && (
           <div className="hint-bar">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span style={{ flex: 1 }}>Tipp: Eigene Unterschrift einmal hinterlegen, dann genügt hier ein Tipp.</span>
@@ -48,12 +67,14 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             </button>
           </div>
         )}
-        <ProtokollBlatt
+        {!closed && <ZoomUmschalter zoom={zoom} setZoom={setZoom} />}
+        {!closed && <ProtokollBlatt
+          zoom={zoom}
           k={k}
           p={projekt}
-          settings={closed && k.abschluss ? { ...settings, ...k.abschluss } : settings}
+          settings={k.abschluss ? { ...settings, ...k.abschluss } : settings}
           sign={
-            closed
+            ersetzt
               ? undefined
               : {
                   ingHinterlegt: settings.unterschrift ? () => upd({ ing: { img: settings.unterschrift, name: k.kontrolleur, at: Date.now(), status: 'signed' } }) : undefined,
@@ -71,15 +92,14 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
                   },
                 }
           }
-        />
+        />}
       </div>
 
       <div className="ed-foot">
-        {closed ? (
+        {closed || ersetzt ? (
           <>
-            <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 16 }}>
-              <i className="ph ph-lock-simple" style={{ fontSize: 22 }} aria-hidden />
-              Abgeschlossen {fmtTimestamp(k.closedAt)} · schreibgeschützt
+            <span className="muted nur-gross foot-datei" style={{ flex: 1, minWidth: 0, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {dateiName(k, projekt)}
             </span>
             <button className="btn btn-primary" onClick={() => navigate({ name: 'projekt', id: k.projektId })} style={{ height: 56, padding: '0 20px', fontSize: 18 }}>
               Zum Projekt
@@ -87,12 +107,15 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
           </>
         ) : (
           <>
-            <button className="btn btn-secondary" onClick={() => goBack({ name: 'kontrolle', id: k.id })} style={{ height: 56, padding: '0 18px', gap: 8, fontSize: 17 }}>
+            <span className="muted nur-gross foot-datei" style={{ flex: 1, minWidth: 0, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {dateiName(k, projekt)}
+            </span>
+            <button className="btn btn-secondary" onClick={() => (unterschrieben(k) ? setRevFrage(true) : zurBearbeitung())} style={{ height: 56, padding: '0 18px', gap: 8, fontSize: 17 }}>
               <i className="ph ph-pencil-simple" style={{ fontSize: 20 }} aria-hidden />
-              Zurück zur Bearbeitung
+              <span className="nur-gross">Zurück zur Bearbeitung</span>
+              <span className="nur-handy">Bearbeiten</span>
             </button>
-            <div style={{ flex: 1 }} />
-            <span className="muted" style={{ fontSize: 15 }}>
+            <span className="muted" style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
               Visa {visa}/2
             </span>
             <button className="btn btn-primary" disabled={visa < 2} onClick={() => setConfirm(true)} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
@@ -101,6 +124,27 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
           </>
         )}
       </div>
+
+      {revFrage && (
+        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setRevFrage(false)}>
+          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="rev-title" style={{ width: 'min(540px, 100%)', gap: 18 }}>
+            <div className="dialog-title" id="rev-title">
+              Zurück zur Bearbeitung?
+            </div>
+            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+              Die unterschriebene Version wird als «{k.bk}» gespeichert. Zur Bearbeitung öffnet sich eine neue Version ohne Unterschriften («{bkBasis(k.bk)} Rev. {revOf(k.bk) + 1}»).
+            </p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <button className="btn btn-primary" onClick={zurBearbeitung} style={{ height: 56, justifyContent: 'flex-start', padding: '0 20px', fontSize: 17 }}>
+                Speichern und bearbeiten
+              </button>
+              <button className="btn btn-secondary" onClick={() => setRevFrage(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirm && (
         <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setConfirm(false)}>
@@ -154,7 +198,9 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
       <div style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr)', gap: 16, alignItems: 'center' }}>
         <span className="versand-ok">✓</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: 22, fontWeight: 500 }}>Abgeschlossen {fmtTimestamp(k.closedAt)}</span>
+          <span style={{ fontSize: 22, fontWeight: 500 }}>
+            {k.bk} · abgeschlossen {fmtTimestamp(k.closedAt)} · schreibgeschützt
+          </span>
           <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>{dateiName(k, projekt)}</span>
         </div>
       </div>

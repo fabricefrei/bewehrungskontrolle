@@ -55,4 +55,9 @@ describe('PDF', () => {
     const doc = await PDFDocument.load(await erzeugePdf(lang, p, firma));
     expect(doc.getPageCount()).toBeGreaterThan(2);
   });
+  it('hängt Fotos auf einer Folgeseite an, auch wenn auf Seite 1 noch Platz wäre', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const mit = await PDFDocument.load(await erzeugePdf(k, p, firma, [{ titel: 'Fotos', bilder: [{ src: png, text: 'Feld C' }], anhang: true }], { u3: png }));
+    expect(mit.getPageCount()).toBe(2);
+  });
 });

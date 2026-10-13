@@ -4,7 +4,7 @@ import { db, getSettings, nextBk, startWerte, uid } from '../data/db';
 import { sendeProtokoll } from '../lib/versand';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
-import { geprueft } from '../data/editor';
+import { geprueft, gesperrt } from '../data/editor';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
@@ -17,8 +17,9 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   const [dialog, setDialog] = useState<null | 'start' | 'prep'>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
 
-  const drafts = kontrollen.filter((k) => k.status !== 'abgeschlossen');
-  const done = kontrollen.filter((k) => k.status === 'abgeschlossen');
+  const drafts = kontrollen.filter((k) => !gesperrt(k));
+  const done = kontrollen.filter((k) => gesperrt(k));
+  const [delFrage, setDelFrage] = useState<string | null>(null);
   const upd = (patch: Partial<Projekt>) => db.projekte.update(projekt.id, patch);
   const toggleSettings = () => navigate({ name: 'projekt', id: projekt.id, settings: !settingsOpen }, true);
 
@@ -29,6 +30,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   const del = async (k: Kontrolle) => {
     await db.kontrollen.delete(k.id);
     setMenuFor(null);
+    setDelFrage(null);
     toast(k.status === 'abgeschlossen' ? 'Protokoll gelöscht' : 'Entwurf gelöscht', () => db.kontrollen.put(k));
   };
   const settings = useLiveQuery(() => getSettings(), []);
@@ -171,9 +173,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>
-                  <button className="btn btn-secondary btn-48 btn-danger" onClick={() => del(k)}>
-                    Löschen
-                  </button>
+                  <LoeschKnopf k={k} frage={delFrage === k.id} setFrage={(f) => setDelFrage(f ? k.id : null)} del={() => del(k)} />
                 </div>
               )}
             </div>
@@ -192,12 +192,18 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
           return (
             <div className="list-item" key={k.id}>
               <div className="list-item-row">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                <button className="plain-btn" onClick={() => navigate({ name: 'kontrolle', id: k.id })} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                   <span className="muted" style={{ fontSize: 14 }}>
                     {k.bk} · {fmtDatum(k.datum)}
                   </span>
-                  <span style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.25 }}>{k.bauteil}</span>
+                  <span style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.25 }}>{[projekt.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' · ')}</span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {k.status === 'ersetzt' ? (
+                      <span className="pill pill-badge" style={{ fontSize: 14 }}>
+                        unterschriebene Fassung · ersetzt durch Revision
+                      </span>
+                    ) : (
+                    <>
                     <span className="pill" style={{ fontSize: 14, fontWeight: 500, background: bg, color: fg }}>
                       {txt}
                     </span>
@@ -210,18 +216,19 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                         nicht gesendet
                       </span>
                     )}
+                    </>
+                    )}
                   </div>
-                </div>
+                </button>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
-                    Ansehen
-                  </button>
                   <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
                     PDF
                   </button>
-                  <button className="btn btn-secondary btn-48" onClick={() => senden(k)}>
-                    {k.sentAt ? 'Erneut senden' : 'Senden'}
-                  </button>
+                  {k.status === 'abgeschlossen' && (
+                    <button className="btn btn-secondary btn-48" onClick={() => senden(k)}>
+                      {k.sentAt ? 'Erneut senden' : 'Senden'}
+                    </button>
+                  )}
                   <button className="btn btn-secondary btn-sq" aria-label="Weitere Aktionen" onClick={() => setMenuFor(menuFor === k.id ? null : k.id)}>
                     ⋯
                   </button>
@@ -232,9 +239,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>
-                  <button className="btn btn-secondary btn-48 btn-danger" onClick={() => del(k)}>
-                    Löschen
-                  </button>
+                  <LoeschKnopf k={k} frage={delFrage === k.id} setFrage={(f) => setDelFrage(f ? k.id : null)} del={() => del(k)} />
                 </div>
               )}
             </div>
@@ -274,5 +279,26 @@ function BigAction({ primary, icon, title, sub, onClick }: { primary?: boolean; 
         {sub}
       </span>
     </button>
+  );
+}
+
+/** Löschen mit Rückfrage (Designentscheid: Löschen muss bestätigt werden) */
+function LoeschKnopf({ k, frage, setFrage, del }: { k: Kontrolle; frage: boolean; setFrage: (f: boolean) => void; del: () => void }) {
+  if (!frage)
+    return (
+      <button className="btn btn-secondary btn-48 btn-danger" onClick={() => setFrage(true)}>
+        Löschen
+      </button>
+    );
+  return (
+    <div className="del-frage" style={{ flex: '1 1 100%' }}>
+      <span style={{ flex: 1, minWidth: 180, fontSize: 16, fontWeight: 500 }}>{k.status === 'entwurf' || k.status === 'vorbereitet' ? 'Entwurf «' + k.bk + '» löschen?' : 'Protokoll «' + k.bk + '» löschen?'}</span>
+      <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(false)}>
+        Abbrechen
+      </button>
+      <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={del}>
+        Löschen
+      </button>
+    </div>
   );
 }

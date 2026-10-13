@@ -1,0 +1,22 @@
+# Browser-Tests (Playwright)
+
+Durchklick-Tests der gebauten App im Chromium, Tablet hochkant 820 × 1180 (`run6`, `shots`: Handy 390 × 844).
+Sie sind bewusst einfache Skripte (kein Test-Runner) und brechen beim ersten Fehler mit einer Meldung ab.
+
+```bash
+npm run build
+npx vite preview --port 4173 --strictPort &   # App unter http://localhost:4173/
+node e2e/design.mjs        # Designentscheide (wichtigster Lauf)
+node e2e/run1.mjs          # Editor, Speichern, Sprungliste, Farbmodi
+node e2e/run2.mjs          # Polier folgt Objekt, Ausblenden/Einblenden, Titel
+node e2e/run3.mjs          # Unterschriften (Stift, Handballen, Vertretung, Sperre, Abschluss)
+node e2e/run4.mjs          # PDF, Teilen (gestubbt), Revision, Offline (Service Worker)
+node e2e/run5.mjs          # Bausteine Freitext/Skizze/Fotos, Logo, PDF mit Anhang
+node e2e/run6.mjs          # Ganzer Ablauf am Handy
+node e2e/shots.mjs         # Screenshots aller Screens am Handy, prüft seitlichen Überlauf
+```
+
+- Screenshots landen in `e2e/out/` (nicht im Repo).
+- Testdaten: `seed.json` (1 Projekt mit Plannummer und Kürzel), `seed2.json` (Beispielprojekte aus den Designentscheidungen). Sie werden über «Sicherung importieren» geladen.
+- Playwright: lokal installiert (`npm i -D playwright`) oder global (Claude-Code-Umgebung). Eigener Browser: `CHROMIUM=/pfad/zu/chromium`. Andere Adresse: `BASE=http://…/`.
+- `navigator.share` gibt es im Test-Chromium nicht; die Läufe ersetzen es durch einen Stub, der die geteilten Dateien mitschreibt.

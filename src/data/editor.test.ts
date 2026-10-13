@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_PUNKTE } from './catalog';
-import { bausteinEinfuegen, bausteinVoll, alleOk, betonDatumOf, dateiName, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, moveBlock, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
+import { bausteinEinfuegen, bausteinVoll, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, moveBlock, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
 import type { Kontrolle, Projekt } from './model';
 
 const k0 = (patch: Partial<Kontrolle> = {}): Kontrolle => ({
@@ -122,5 +122,19 @@ describe('Bausteine', () => {
     expect(bausteinVoll({ zeichnung: { hoehe: 0.3, striche: [{ farbe: '#000', breite: 2, radierer: true, punkte: [[0, 0, 0.5]] }] } })).toBe(false);
     expect(bausteinVoll({ fotos: [{ id: '1', img: '', text: '', at: 0 }] })).toBe(true);
     expect(blockStand({ id: 'x', typ: 'freitext' }, k0({ bausteine: { x: { text: 'Hallo' } } }))).toBe('voll');
+  });
+});
+
+describe('Designentscheide', () => {
+  it('Vertretung bei «Kontrolle durch»', () => {
+    expect(ingUnterzeichner(k0())).toBe('M. Steiner');
+    expect(ingUnterzeichner(k0({ ing: { vertreter: 'A. Muster', status: 'signed' } }))).toBe('A. Muster i.V. von M. Steiner');
+  });
+  it('Skizze zur Anmerkung ersetzt «Ohne Bemerkung»', () => {
+    const z = { hoehe: 0.3, striche: [{ farbe: '#000', breite: 2, punkte: [[0.1, 0.1, 0.5]] as [number, number, number][] }] };
+    const m = gespiegelt(k0({ punkte: { u1: 'm' }, skizzen: { u1: z } }));
+    expect(m[0].text).toBe('');
+    expect(m[0].zeichnung).toBe(z);
+    expect(bemSummary(k0({ punkte: { u1: 'm' }, zeilen: [{ id: 'z', pos: 'A', text: '' }] }))).toBe('2 Bemerkungen');
   });
 });

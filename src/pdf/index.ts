@@ -1,4 +1,4 @@
-import { bausteinVoll, bloeckeOf, dateiName } from '../data/editor';
+import { bausteinVoll, bloeckeOf, dateiName, gespiegelt } from '../data/editor';
 import { zeichnungPng } from '../lib/zeichnung';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import type { PdfExtra, PdfFirma } from './protokoll';
@@ -19,7 +19,22 @@ export function extrasFuer(k: Kontrolle): PdfExtra[] {
       titel: b.titel,
       text: b.typ === 'freitext' ? x?.text : undefined,
       bilder: [...(skizze ? [{ src: skizze, rahmen: true }] : []), ...(b.typ === 'fotos' ? (x?.fotos ?? []).map((f) => ({ src: f.img, text: f.text })) : [])],
+      anhang: b.typ === 'fotos',
     });
+  }
+  return out;
+}
+
+/** Skizzen zu Anmerkungen (nach Prüfpunkt) und Bemerkungszeilen (nach Zeilen-ID) als Bilder */
+export function skizzenFuer(k: Kontrolle): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of gespiegelt(k)) {
+    const png = zeichnungPng(m.zeichnung);
+    if (png) out[m.id] = png;
+  }
+  for (const z of k.zeilen) {
+    const png = zeichnungPng(z.zeichnung);
+    if (png) out[z.id] = png;
   }
   return out;
 }
@@ -28,6 +43,6 @@ export function extrasFuer(k: Kontrolle): PdfExtra[] {
 export async function protokollPdf(k: Kontrolle, p: Projekt | undefined, s: Settings): Promise<File> {
   // pdf-lib erst bei Bedarf laden: hält den App-Start schlank
   const { erzeugePdf } = await import('./protokoll');
-  const bytes = await erzeugePdf(k, p, firmaFuer(k, s), extrasFuer(k));
+  const bytes = await erzeugePdf(k, p, firmaFuer(k, s), extrasFuer(k), skizzenFuer(k));
   return new File([bytes as BlobPart], dateiName(k, p), { type: 'application/pdf' });
 }

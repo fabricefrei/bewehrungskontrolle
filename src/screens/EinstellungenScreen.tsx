@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { exportAll, importFile } from '../data/backup';
 import { requestPersistence, updateSettings } from '../data/db';
-import type { EditorLayout, Mode, Settings } from '../data/model';
+import type { Mode, Settings } from '../data/model';
 import { fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
@@ -22,11 +22,6 @@ const MODES: [Mode, string, string][] = [
   ['dunkel', 'Dunkel', 'Standard, blendarm'],
   ['hell', 'Hell', 'Helle Umgebung'],
   ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
-];
-const LAYOUTS: [EditorLayout, string, string][] = [
-  ['einspaltig', 'Einspaltig', 'Alle Blöcke untereinander, Sprungliste bei Bedarf'],
-  ['geteilt', 'Geteilt', 'Sprungliste immer links sichtbar'],
-  ['fokus', 'Fokus', 'Ein Block aufs Mal, mit Zurück und Weiter'],
 ];
 
 export function EinstellungenScreen({ settings }: { settings: Settings }) {
@@ -61,99 +56,98 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         {PROFIL.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
         ))}
-        <button className="btn btn-secondary" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16, gap: 8 }} onClick={() => navigate({ name: 'einstellungen', mail: true })}>
-          <i className="ph ph-paper-plane-tilt" style={{ fontSize: 20 }} aria-hidden />
-          Mail an mich einrichten
-        </button>
+        <div className="field">
+          <span className="field-label" style={{ fontWeight: 500 }}>
+            Hinterlegte Unterschrift
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div className="sig-box sig-hinterlegt">
+              {settings.unterschrift ? <img src={settings.unterschrift} alt="Hinterlegte Unterschrift" /> : <span style={{ color: '#595d6c', fontSize: 15 }}>Keine hinterlegt</span>}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-secondary btn-48" style={{ padding: '0 14px' }} onClick={() => navigate({ name: 'einstellungen', unterschrift: true })}>
+                {settings.unterschrift ? 'Neu zeichnen' : 'Hinterlegen'}
+              </button>
+              {settings.unterschrift && (
+                <button
+                  className="btn btn-ghost btn-48"
+                  onClick={() => {
+                    const old = settings.unterschrift;
+                    updateSettings({ unterschrift: undefined });
+                    toast('Unterschrift entfernt', () => updateSettings({ unterschrift: old }));
+                  }}
+                >
+                  Entfernen
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </Section>
 
-      <Section title="Unterschrift">
-        <p className="muted small" style={{ margin: 0 }}>
-          Wird in der Durchsicht mit einem Tipp ins Feld «Kontrolle durch» eingesetzt.
-        </p>
-        <div className="sig-box" style={{ background: '#f3f5fe', justifyContent: 'center' }}>
-          {settings.unterschrift ? (
-            <img src={settings.unterschrift} alt="Hinterlegte Unterschrift" style={{ maxHeight: 100, maxWidth: '100%' }} />
-          ) : (
-            <span style={{ color: '#595d6c', fontSize: 15 }}>Keine Unterschrift hinterlegt</span>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={() => navigate({ name: 'einstellungen', unterschrift: true })}>
-            {settings.unterschrift ? 'Neu unterschreiben' : 'Unterschrift hinterlegen'}
+      <Section title="Firma">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div className="logo-box">{settings.logo ? <img src={settings.logo} alt="Firmenlogo" /> : <span style={{ fontWeight: 600, fontSize: 20 }}>{settings.firma || 'Logo'}</span>}</div>
+          <button
+            className="btn btn-secondary btn-48"
+            style={{ padding: '0 14px' }}
+            onClick={async () => {
+              const [f] = await bilderWaehlen();
+              if (!f) return;
+              try {
+                await updateSettings({ logo: await logoVerkleinern(f) });
+                toast('Logo gespeichert');
+              } catch {
+                toast('Bild konnte nicht gelesen werden');
+              }
+            }}
+          >
+            {settings.logo ? 'Logo ersetzen' : 'Logo wählen'}
           </button>
-          {settings.unterschrift && (
+          {settings.logo && (
             <button
-              className="btn btn-secondary btn-danger"
-              style={{ height: 52, padding: '0 18px', fontSize: 16 }}
+              className="btn btn-ghost btn-48"
               onClick={() => {
-                const old = settings.unterschrift;
-                updateSettings({ unterschrift: undefined });
-                toast('Unterschrift entfernt', () => updateSettings({ unterschrift: old }));
+                const old = settings.logo;
+                updateSettings({ logo: undefined });
+                toast('Logo entfernt', () => updateSettings({ logo: old }));
               }}
             >
               Entfernen
             </button>
           )}
         </div>
-      </Section>
-
-      <Section title="Firma">
         {FIRMA.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
         ))}
         <div className="field">
-          <span className="field-label" style={{ fontWeight: 500 }}>
-            Logo (Protokoll und PDF)
+          <label htmlFor="st-hinweis" style={{ fontWeight: 500 }}>
+            Haftungshinweis
+          </label>
+          <textarea id="st-hinweis" className="input big" rows={5} value={settings.hinweis} onChange={set('hinweis')} />
+        </div>
+      </Section>
+
+      <Section title="Versand">
+        <button className="setting-link" onClick={() => navigate({ name: 'einstellungen', mail: true })}>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
+            <span style={{ fontSize: 18, fontWeight: 500 }}>Mail an mich einrichten</span>
+            <span className="muted" style={{ fontSize: 15 }}>
+              Über das Teilen-Menü von Android
+            </span>
           </span>
-          <div className="sig-box" style={{ background: '#ffffff', justifyContent: 'center', height: 100 }}>
-            {settings.logo ? (
-              <img src={settings.logo} alt="Firmenlogo" style={{ maxHeight: 80, maxWidth: '100%' }} />
-            ) : (
-              <span style={{ color: '#595d6c', fontSize: 15 }}>Kein Logo – im Kopf steht der Firmenname</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              className="btn btn-secondary"
-              style={{ height: 52, padding: '0 18px', fontSize: 16 }}
-              onClick={async () => {
-                const [f] = await bilderWaehlen();
-                if (!f) return;
-                try {
-                  await updateSettings({ logo: await logoVerkleinern(f) });
-                  toast('Logo gespeichert');
-                } catch {
-                  toast('Bild konnte nicht gelesen werden');
-                }
-              }}
-            >
-              {settings.logo ? 'Logo ersetzen' : 'Logo wählen'}
-            </button>
-            {settings.logo && (
-              <button
-                className="btn btn-secondary btn-danger"
-                style={{ height: 52, padding: '0 18px', fontSize: 16 }}
-                onClick={() => {
-                  const old = settings.logo;
-                  updateSettings({ logo: undefined });
-                  toast('Logo entfernt', () => updateSettings({ logo: old }));
-                }}
-              >
-                Entfernen
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="st-hinweis">Haftungshinweis</label>
-          <textarea id="st-hinweis" className="input big" value={settings.hinweis} onChange={set('hinweis')} />
-        </div>
+          {settings.mailTestAt && (
+            <span className="pill" style={{ background: 'var(--ok-bg)', color: 'var(--ok-ink)', fontSize: 13 }}>
+              ✓ eingerichtet
+            </span>
+          )}
+          <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />
+        </button>
       </Section>
 
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
-          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner.
+          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren.
           {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -189,10 +183,6 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
 
       <Section title="Darstellung" wide>
         <Choice options={MODES} value={settings.mode} onPick={(mode) => updateSettings({ mode })} />
-      </Section>
-
-      <Section title="Protokoll-Editor" wide>
-        <Choice options={LAYOUTS} value={settings.layout ?? 'einspaltig'} onPick={(layout) => updateSettings({ layout })} />
       </Section>
     </div>
   );

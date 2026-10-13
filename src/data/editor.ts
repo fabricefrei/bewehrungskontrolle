@@ -1,7 +1,7 @@
 // Logik des Protokoll-Editors ohne UI: Blöcke, Fortschritt, gespiegelte Mängel, offene Punkte.
 
 import { GRUPPEN, TOTAL_PUNKTE, WETTER } from './catalog';
-import type { Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings } from './model';
+import type { Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings, Zeichnung } from './model';
 import { fmtDatum } from '../lib/format';
 
 export type KernId = 'projekt' | 'zeit' | 'check' | 'bem' | 'erg';
@@ -88,12 +88,26 @@ export function pruefpunktLabel(gruppeTitel: string, label: string): string {
 }
 
 /** Mängel aus der Checkliste, die in die Kontrollbemerkungen gespiegelt werden */
-export function gespiegelt(k: Pick<Kontrolle, 'punkte' | 'bemerkungen'>): { id: string; pos: string; text: string }[] {
-  const out: { id: string; pos: string; text: string }[] = [];
+export function gespiegelt(k: Pick<Kontrolle, 'punkte' | 'bemerkungen' | 'skizzen'>): { id: string; pos: string; text: string; zeichnung?: Zeichnung }[] {
+  const out: { id: string; pos: string; text: string; zeichnung?: Zeichnung }[] = [];
   for (const g of GRUPPEN)
     for (const it of g.items)
-      if (k.punkte[it.id] === 'm') out.push({ id: it.id, pos: pruefpunktLabel(g.title, it.label), text: k.bemerkungen[it.id]?.trim() || 'Ohne Bemerkung' });
+      if (k.punkte[it.id] === 'm') {
+        const z = k.skizzen?.[it.id];
+        const mitSkizze = !!z?.striche.some((s) => !s.radierer);
+        out.push({ id: it.id, pos: pruefpunktLabel(g.title, it.label), text: k.bemerkungen[it.id]?.trim() || (mitSkizze ? '' : 'Ohne Bemerkung'), ...(mitSkizze ? { zeichnung: z } : {}) });
+      }
   return out;
+}
+
+/** Abgeschlossen oder durch eine Revision ersetzt: nur noch ansehen */
+export const gesperrt = (k: Pick<Kontrolle, 'status'>) => k.status === 'abgeschlossen' || k.status === 'ersetzt';
+export const unterschrieben = (k: Pick<Kontrolle, 'ing' | 'unt'>) => !!(k.ing || k.unt);
+
+/** Name für «Kontrolle durch», z.B. «A. Muster i.V. von M. Steiner, Projektleiter» */
+export function ingUnterzeichner(k: Pick<Kontrolle, 'kontrolleur' | 'ing'>): string {
+  const name = k.kontrolleur ?? '';
+  return k.ing?.vertreter ? k.ing.vertreter + (name ? ' i.V. von ' + name : '') : name;
 }
 
 export const hatMangel = (k: Pick<Kontrolle, 'punkte'>) => Object.values(k.punkte).includes('m');
@@ -116,7 +130,7 @@ export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?:
       return n === TOTAL_PUNKTE ? 'voll' : n ? 'teil' : 'leer';
     }
     case 'bem':
-      return gespiegelt(k).length || k.zeilen.some((z) => z.text.trim() || z.pos.trim()) ? 'voll' : 'leer';
+      return gespiegelt(k).length || k.zeilen.some((z) => z.text.trim() || z.pos.trim() || z.zeichnung?.striche.length) ? 'voll' : 'leer';
     case 'erg':
       return k.ergebnis ? 'voll' : 'leer';
   }
@@ -211,4 +225,9 @@ export const visaAnzahl = (k: Pick<Kontrolle, 'ing' | 'unt'>) => (k.ing?.status 
 export function untUnterzeichner(k: Pick<Kontrolle, 'polier' | 'unt'>): string {
   const name = k.unt?.name ?? k.polier ?? '';
   return k.unt?.vertreter ? k.unt.vertreter + (name ? ' i.V. von ' + name : '') : name;
+}
+
+export function bemSummary(k: Kontrolle): string {
+  const n = gespiegelt(k).length + k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || z.zeichnung?.striche.length).length;
+  return n === 0 ? 'Keine Bemerkungen' : n === 1 ? '1 Bemerkung' : n + ' Bemerkungen';
 }

@@ -1,11 +1,11 @@
-// Inhalte der Editor-Blöcke (Projektdaten, Datum/Zeit, Checkliste, Bemerkungen, Beurteilung)
-// und die festen Abschlussblöcke (Hinweis, Visum, Ablage). Vorlage: Screen «editor» im Prototyp.
+// Inhalte der Editor-Blöcke (Projektdaten, Datum/Zeit, Checkliste, Bemerkungen, Beurteilung) und der Bausteine.
+// Vorlage: Screen «editor» im Prototyp. Hinweistext, Visum und Ablage gibt es nur in Vorschau und PDF.
 
 import { useId, useState } from 'react';
-import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
-import { betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, poliereOf } from '../../data/editor';
+import { GRUPPEN, MASSNAHMEN, WETTER } from '../../data/catalog';
+import { betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag } from '../../data/editor';
 import { uid } from '../../data/db';
-import type { Baustein, Ergebnis, Foto, Kontrolle, Massnahme, Pendenz, Projekt, PunktStatus, Settings, Unterschrift, Wetter } from '../../data/model';
+import type { Baustein, BemerkungsZeile, Ergebnis, Foto, Kontrolle, Massnahme, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
 import { bilderWaehlen, fotoVerkleinern } from '../../lib/bilder';
 import { NEUE_HOEHE } from '../../lib/zeichnung';
 import { Zeichenfeld } from '../../ui/Zeichenfeld';
@@ -186,6 +186,11 @@ export function ZeitBlock({ k, upd }: BlockProps) {
               </button>
             )}
           </div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <button className="temp-step" aria-label="Kälter" onClick={() => upd({ temp: Math.max(-10, (temp ?? 11) - 1) })}>
+            −
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
           <div className="temp">
             <div className="temp-track" />
             {temp != null && <div className="temp-fill" style={{ width: tPct }} />}
@@ -198,6 +203,11 @@ export function ZeitBlock({ k, upd }: BlockProps) {
             {[-10, 0, 10, 20, 30, 40].map((n) => (
               <span key={n}>{n < 0 ? '−' + -n : n}</span>
             ))}
+          </div>
+          </div>
+          <button className="temp-step" aria-label="Wärmer" onClick={() => upd({ temp: Math.min(40, (temp ?? 9) + 1) })}>
+            +
+          </button>
           </div>
         </div>
       </div>
@@ -269,6 +279,8 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                         value={k.bemerkungen[it.id] ?? ''}
                         chips={settings.maengel?.[it.id]}
                         onChange={(t) => upd((cur) => ({ bemerkungen: { ...cur.bemerkungen, [it.id]: t } }))}
+                        zeichnung={k.skizzen?.[it.id]}
+                        onZeichnung={(z) => upd((cur) => ({ skizzen: { ...cur.skizzen, [it.id]: z } }))}
                       />
                       <span className="muted" style={{ fontSize: 14 }}>
                         Wird in die Kontrollbemerkungen gespiegelt.
@@ -288,15 +300,15 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
 // ---------- Kontrollbemerkungen ----------
 
 export function BemBlock({ k, upd }: BlockProps) {
-  const toast = useToast();
+  const [frage, setFrage] = useState<string | null>(null);
   const mirrored = gespiegelt(k);
-  const updZeile = (id: string, patch: { pos?: string; text?: string }) => upd((cur) => ({ zeilen: cur.zeilen.map((z) => (z.id === id ? { ...z, ...patch } : z)) }));
-  const del = (id: string) => {
-    const old = k.zeilen;
-    const z = old.find((x) => x.id === id);
-    upd({ zeilen: old.filter((x) => x.id !== id) });
-    if (z && (z.pos.trim() || z.text.trim())) toast('Zeile gelöscht', () => upd({ zeilen: old }));
+  const updZeile = (id: string, patch: Partial<BemerkungsZeile>) => upd((cur) => ({ zeilen: cur.zeilen.map((z) => (z.id === id ? { ...z, ...patch } : z)) }));
+  const entfernen = (id: string) => {
+    upd((cur) => ({ zeilen: cur.zeilen.filter((x) => x.id !== id) }));
+    setFrage(null);
   };
+  // Leere Zeilen werden direkt entfernt, sonst wird nachgefragt
+  const del = (z: BemerkungsZeile) => (z.pos.trim() || z.text.trim() || z.zeichnung?.striche.length ? setFrage(frage === z.id ? null : z.id) : entfernen(z.id));
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div className="bem-grid bem-head">
@@ -310,17 +322,31 @@ export function BemBlock({ k, upd }: BlockProps) {
             <span style={{ fontSize: 16, fontWeight: 500 }}>{m.pos}</span>
             <span className="badge">aus Checkliste</span>
           </div>
-          <span style={{ fontSize: 16, whiteSpace: 'pre-wrap' }}>{m.text}</span>
+          <span style={{ fontSize: 16, whiteSpace: 'pre-wrap' }}>
+            {m.text}
+            {m.zeichnung && <span className="muted"> {m.text ? '· ' : ''}mit Skizze</span>}
+          </span>
           <span />
         </div>
       ))}
       {k.zeilen.map((z) => (
         <div key={z.id} className="bem-grid bem-row" style={{ alignItems: 'start' }}>
           <input className="input ed-input" aria-label="Bauteil / Position" placeholder="z.B. Feld C–D, Achse 3" value={z.pos} onChange={(e) => updZeile(z.id, { pos: e.target.value })} />
-          <Bemerkungsfeld label="Bemerkung" value={z.text} onChange={(t) => updZeile(z.id, { text: t })} />
-          <button className="icon-btn danger-hover" aria-label="Zeile löschen" title="Zeile löschen" onClick={() => del(z.id)}>
+          <Bemerkungsfeld label="Bemerkung" value={z.text} onChange={(t) => updZeile(z.id, { text: t })} zeichnung={z.zeichnung} onZeichnung={(zz) => updZeile(z.id, { zeichnung: zz })} />
+          <button className="icon-btn danger-hover" aria-label="Zeile löschen" title="Zeile löschen" style={frage === z.id ? { color: 'var(--bad-ink)' } : undefined} onClick={() => del(z)}>
             <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
           </button>
+          {frage === z.id && (
+            <div className="del-frage">
+              <span style={{ flex: 1, minWidth: 180, fontSize: 16, fontWeight: 500 }}>Diese Zeile löschen?</span>
+              <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
+                Abbrechen
+              </button>
+              <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => entfernen(z.id)}>
+                Löschen
+              </button>
+            </div>
+          )}
         </div>
       ))}
       {!mirrored.length && !k.zeilen.length && (
@@ -342,9 +368,8 @@ const ERG: { id: Ergebnis; short: string; c: string; tint: string }[] = [
   { id: 'orange', short: 'Stichprobenartig kontrolliert mit Mängeln', c: 'var(--warn)', tint: 'var(--warn-bg)' },
 ];
 
-export function ErgBlock({ k, p, upd }: BlockProps) {
+export function ErgBlock({ k, upd }: BlockProps) {
   const pick = (id: Ergebnis) => upd((cur) => (cur.ergebnis === id ? { ergebnis: undefined } : { ergebnis: id, ...(id === 'orange' && !cur.massnahme ? { massnahme: 'beheben' as Massnahme } : {}) }));
-  const setPend = (i: number, patch: Partial<Pendenz>) => upd((cur) => ({ pendenzen: cur.pendenzen.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {hatMangel(k) && <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--warn-ink)' }}>Anmerkungen in der Checkliste: «i.O.» ist nicht vorausgewählt.</div>}
@@ -360,7 +385,7 @@ export function ErgBlock({ k, p, upd }: BlockProps) {
                 <span style={{ fontSize: 18, fontWeight: 500, lineHeight: 1.3 }}>{e.short}</span>
               </button>
               {sel && e.id === 'orange' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '0 20px 20px 62px' }}>
+                <div className="erg-massn">
                   <span className="caps muted">Massnahme</span>
                   <div role="radiogroup" aria-label="Massnahme" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {MASSNAHMEN.map((m) => {
@@ -385,104 +410,6 @@ export function ErgBlock({ k, p, upd }: BlockProps) {
         })}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 500, paddingBottom: 8, borderBottom: 'var(--bw) solid var(--color-divider)' }}>Pendenzen</div>
-        {k.pendenzen.length > 0 && (
-          <div className="pend-grid caps muted" style={{ padding: '8px 0' }}>
-            <span />
-            <span>Was</span>
-            <span>Wer</span>
-            <span>Bis wann</span>
-            <span />
-          </div>
-        )}
-        {k.pendenzen.map((x, i) => (
-          <div key={i} className="pend-grid" style={{ padding: '6px 0' }}>
-            <span style={{ fontWeight: 500 }}>{i + 1}</span>
-            <input className="input ed-input" aria-label={`Pendenz ${i + 1}: was`} placeholder="Was" value={x.was} onChange={(e) => setPend(i, { was: e.target.value })} />
-            <input className="input ed-input" aria-label={`Pendenz ${i + 1}: wer`} placeholder="Wer" value={x.wer} onChange={(e) => setPend(i, { wer: e.target.value })} />
-            <input className="input ed-input" type="date" aria-label={`Pendenz ${i + 1}: bis wann`} value={x.bis} onChange={(e) => setPend(i, { bis: e.target.value })} />
-            <button className="icon-btn danger-hover" aria-label={`Pendenz ${i + 1} löschen`} onClick={() => upd((cur) => ({ pendenzen: cur.pendenzen.filter((_, j) => j !== i) }))}>
-              <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
-            </button>
-          </div>
-        ))}
-        <button
-          className="btn btn-secondary"
-          style={{ height: 52, alignSelf: 'flex-start', marginTop: 8, padding: '0 18px', fontSize: 16 }}
-          onClick={() => upd((cur) => ({ pendenzen: [...cur.pendenzen, { was: '', wer: p?.unt ?? '', bis: betonDatumOf(cur) ?? '' }] }))}
-        >
-          + Pendenz
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ---------- feste Abschlussblöcke ----------
-
-export function HinweisBlock({ settings }: { settings: Settings }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
-      <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, maxWidth: '70ch' }}>{settings.hinweis}</p>
-      <span className="badge">In den Einstellungen bearbeitbar</span>
-    </div>
-  );
-}
-
-export function VisumBlock({ k, p, upd }: BlockProps) {
-  const namen = poliereOf(p);
-  if (k.polier && !namen.includes(k.polier)) namen.unshift(k.polier);
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 28 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>
-          Kontrolle durch
-        </span>
-        <span style={{ fontSize: 18, fontWeight: 500, minHeight: 52, display: 'flex', alignItems: 'center' }}>{k.kontrolleur || '–'}</span>
-        <SigBox u={k.ing} />
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <label htmlFor="ed-polier" className="muted" style={{ fontSize: 14, fontWeight: 500 }}>
-          Polier · {p?.unt || 'Unternehmer'}
-        </label>
-        <input id="ed-polier" className="input ed-input" list="ed-poliere" value={k.polier ?? ''} placeholder="Name Polier" onChange={(e) => upd({ polier: e.target.value })} />
-        <datalist id="ed-poliere">
-          {namen.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-        <SigBox u={k.unt} />
-      </div>
-      <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 14 }}>
-        Unterschrieben wird in der Durchsicht mit dem Polier: «Protokoll abschliessen» → «Zur Unterschrift».
-      </span>
-    </div>
-  );
-}
-
-function SigBox({ u }: { u?: Unterschrift }) {
-  return (
-    <div className="sig-box">
-      {u?.img ? (
-        <img src={u.img} alt="Unterschrift" style={{ maxHeight: 96, maxWidth: '100%', background: '#f3f5fe', borderRadius: 4, padding: 4 }} />
-      ) : (
-        <span className="muted" style={{ fontSize: 15 }}>
-          {u?.status === 'abwesend' ? 'Unternehmer nicht anwesend' : u?.status === 'verweigert' ? 'Unterschrift verweigert' : 'Noch nicht unterschrieben'}
-        </span>
-      )}
-    </div>
-  );
-}
-
-export function AblageBlock() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {VERTEILER.map((v) => (
-        <div key={v} style={{ padding: '10px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 16 }}>
-          {v}
-        </div>
-      ))}
     </div>
   );
 }
@@ -495,19 +422,14 @@ const updBaustein = (upd: Upd, id: string, fn: (b: Baustein) => Baustein) => upd
 
 export function FreitextBaustein({ k, upd, id }: BausteinProps) {
   const b = k.bausteine?.[id] ?? {};
-  const [zeichnen, setZeichnen] = useState(!!b.zeichnung?.striche.length);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Bemerkungsfeld label="Freitext" value={b.text ?? ''} onChange={(t) => updBaustein(upd, id, (x) => ({ ...x, text: t }))} />
-      {zeichnen ? (
-        <Zeichenfeld value={b.zeichnung} hoehe={NEUE_HOEHE.freitext} onChange={(z) => updBaustein(upd, id, (x) => ({ ...x, zeichnung: z }))} />
-      ) : (
-        <button className="btn btn-secondary" style={{ height: 48, alignSelf: 'flex-start', gap: 8, padding: '0 16px', fontSize: 15 }} onClick={() => setZeichnen(true)}>
-          <i className="ph ph-pencil-simple" style={{ fontSize: 20 }} aria-hidden />
-          Zeichnung hinzufügen
-        </button>
-      )}
-    </div>
+    <Bemerkungsfeld
+      label="Freitext"
+      value={b.text ?? ''}
+      onChange={(t) => updBaustein(upd, id, (x) => ({ ...x, text: t }))}
+      zeichnung={b.zeichnung}
+      onZeichnung={(z) => updBaustein(upd, id, (x) => ({ ...x, zeichnung: z }))}
+    />
   );
 }
 
