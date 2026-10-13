@@ -1369,3 +1369,150 @@ textarea.input.big {
   border-radius: var(--radius-md);
   font-size: 15px;
 }
+
+/* ---------- Bausteine ---------- */
+
+.add-baustein {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 -8px 4px;
+  padding: 0 8px;
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ins-opt {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zeichenfeld {
+  display: flex;
+  flex-direction: column;
+  border: var(--field-bw) solid var(--color-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--field-bg);
+}
+.zf-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.zf-tool {
+  min-width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.zf-tool[aria-pressed='true'] {
+  border-color: var(--color-text);
+}
+.zf-tool:disabled {
+  opacity: 0.4;
+}
+.zf-sep {
+  width: 1px;
+  height: 28px;
+  margin: 0 4px;
+  background: var(--color-divider);
+}
+.zf-flaeche {
+  position: relative;
+  width: 100%;
+  background-color: #f3f5fe;
+  background-image: linear-gradient(#dfe2f0 1px, transparent 1px), linear-gradient(90deg, #dfe2f0 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.zf-flaeche canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.zf-hint {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  font-size: 15px;
+  color: #595d6c;
+  pointer-events: none;
+}
+.fotos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+.foto {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.foto img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.bl-logo {
+  max-height: 4.4em;
+  max-width: 20em;
+  object-fit: contain;
+}
+.bl-bilder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.3em;
+}
+.bl-bilder.zwei {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.bl-bilder figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.bl-bilder img {
+  width: 100%;
+  max-height: 36em;
+  object-fit: contain;
+  object-position: left top;
+}
+.bl-bilder figcaption {
+  color: #444;
+  font-size: 0.9em;
+}
+.bl-bilder img.rahmen {
+  border: 0.75px solid #bbb;
+}

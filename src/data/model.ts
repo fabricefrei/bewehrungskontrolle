@@ -40,11 +40,34 @@ export interface Pendenz {
   bis: string; // ISO-Datum
 }
 
+export type BausteinTyp = 'freitext' | 'skizze' | 'fotos';
+
 /** Anordnung der Blöcke im Editor, pro Protokoll */
 export interface BlockCfg {
-  id: string; // Block-ID, z.B. 'check'
+  id: string; // Block-ID, z.B. 'check'; bei Bausteinen eindeutig, z.B. 'skizze-…'
+  typ?: BausteinTyp; // nur bei eingefügten Bausteinen
   titel?: string; // eigener Titel, sonst Standardtitel
   hidden?: boolean;
+}
+
+/** Freihand-Zeichnung. Koordinaten relativ zur Breite (0…1), Höhe ebenfalls relativ zur Breite. */
+export interface Zeichnung {
+  hoehe: number;
+  striche: { farbe: string; breite: number; radierer?: boolean; punkte: [number, number, number][] }[];
+}
+
+export interface Foto {
+  id: string;
+  img: string; // JPEG als Data-URL, verkleinert
+  text: string;
+  at: number;
+}
+
+/** Inhalt eines eingefügten Bausteins */
+export interface Baustein {
+  text?: string;
+  zeichnung?: Zeichnung;
+  fotos?: Foto[];
 }
 
 export interface Unterschrift {
@@ -81,6 +104,7 @@ export interface Kontrolle {
   massnahme?: Massnahme;
   pendenzen: Pendenz[];
   bloecke?: BlockCfg[];
+  bausteine?: Record<string, Baustein>; // Inhalte der eingefügten Bausteine, nach Block-ID
   ing?: Unterschrift;
   unt?: Unterschrift;
   sentAt?: number;

@@ -1,11 +1,14 @@
 // Inhalte der Editor-Blöcke (Projektdaten, Datum/Zeit, Checkliste, Bemerkungen, Beurteilung)
 // und die festen Abschlussblöcke (Hinweis, Visum, Ablage). Vorlage: Screen «editor» im Prototyp.
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
 import { betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, poliereOf } from '../../data/editor';
 import { uid } from '../../data/db';
-import type { Ergebnis, Kontrolle, Massnahme, Pendenz, Projekt, PunktStatus, Settings, Unterschrift, Wetter } from '../../data/model';
+import type { Baustein, Ergebnis, Foto, Kontrolle, Massnahme, Pendenz, Projekt, PunktStatus, Settings, Unterschrift, Wetter } from '../../data/model';
+import { bilderWaehlen, fotoVerkleinern } from '../../lib/bilder';
+import { NEUE_HOEHE } from '../../lib/zeichnung';
+import { Zeichenfeld } from '../../ui/Zeichenfeld';
 import { fmtDatum } from '../../lib/format';
 import { Bemerkungsfeld } from '../../ui/Bemerkungsfeld';
 import { useToast } from '../../ui/Toast';
@@ -480,6 +483,93 @@ export function AblageBlock() {
           {v}
         </div>
       ))}
+    </div>
+  );
+}
+
+// ---------- eingefügte Bausteine ----------
+
+export type BausteinProps = BlockProps & { id: string };
+
+const updBaustein = (upd: Upd, id: string, fn: (b: Baustein) => Baustein) => upd((cur) => ({ bausteine: { ...cur.bausteine, [id]: fn(cur.bausteine?.[id] ?? {}) } }));
+
+export function FreitextBaustein({ k, upd, id }: BausteinProps) {
+  const b = k.bausteine?.[id] ?? {};
+  const [zeichnen, setZeichnen] = useState(!!b.zeichnung?.striche.length);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Bemerkungsfeld label="Freitext" value={b.text ?? ''} onChange={(t) => updBaustein(upd, id, (x) => ({ ...x, text: t }))} />
+      {zeichnen ? (
+        <Zeichenfeld value={b.zeichnung} hoehe={NEUE_HOEHE.freitext} onChange={(z) => updBaustein(upd, id, (x) => ({ ...x, zeichnung: z }))} />
+      ) : (
+        <button className="btn btn-secondary" style={{ height: 48, alignSelf: 'flex-start', gap: 8, padding: '0 16px', fontSize: 15 }} onClick={() => setZeichnen(true)}>
+          <i className="ph ph-pencil-simple" style={{ fontSize: 20 }} aria-hidden />
+          Zeichnung hinzufügen
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function SkizzeBaustein({ k, upd, id }: BausteinProps) {
+  return <Zeichenfeld value={k.bausteine?.[id]?.zeichnung} hoehe={NEUE_HOEHE.skizze} onChange={(z) => updBaustein(upd, id, (x) => ({ ...x, zeichnung: z }))} />;
+}
+
+export function FotosBaustein({ k, upd, id }: BausteinProps) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const fotos = k.bausteine?.[id]?.fotos ?? [];
+  const setFotos = (fn: (f: Foto[]) => Foto[]) => updBaustein(upd, id, (x) => ({ ...x, fotos: fn(x.fotos ?? []) }));
+  const hinzu = async (kamera: boolean) => {
+    const files = await bilderWaehlen({ kamera, mehrere: !kamera });
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      const neu: Foto[] = [];
+      for (const f of files) neu.push({ id: uid(), img: await fotoVerkleinern(f), text: '', at: Date.now() });
+      setFotos((x) => [...x, ...neu]);
+    } catch {
+      toast('Bild konnte nicht gelesen werden');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {fotos.length > 0 && (
+        <div className="fotos-grid">
+          {fotos.map((f, i) => (
+            <figure key={f.id} className="foto">
+              <img src={f.img} alt={f.text || 'Foto ' + (i + 1)} />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input className="input ed-input" aria-label={`Bildtext Foto ${i + 1}`} placeholder={`Foto ${i + 1} · Bildtext`} value={f.text} onChange={(e) => setFotos((x) => x.map((y) => (y.id === f.id ? { ...y, text: e.target.value } : y)))} />
+                <button
+                  className="icon-btn danger-hover"
+                  aria-label={`Foto ${i + 1} löschen`}
+                  onClick={() => {
+                    const old = fotos;
+                    setFotos((x) => x.filter((y) => y.id !== f.id));
+                    toast('Foto gelöscht', () => setFotos(() => old));
+                  }}
+                >
+                  <i className="ph ph-trash" style={{ fontSize: 22 }} aria-hidden />
+                </button>
+              </div>
+            </figure>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(true)}>
+          <i className="ph ph-camera" style={{ fontSize: 20 }} aria-hidden />
+          Kamera
+        </button>
+        <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(false)}>
+          <i className="ph ph-image" style={{ fontSize: 20 }} aria-hidden />
+          Mediathek
+        </button>
+        {busy && <span className="muted">Wird verkleinert …</span>}
+      </div>
     </div>
   );
 }

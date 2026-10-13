@@ -1,7 +1,9 @@
 // Das Protokoll als Blatt, wie es im PDF erscheint. Vorlage: Screen «pdf»/«signieren» im Prototyp.
 // In der Durchsicht stehen in den Visum-Feldern Knöpfe zum Unterschreiben.
 
+import { useMemo } from 'react';
 import { GRUPPEN, MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
+import { extrasFuer } from '../../pdf';
 import { betonDatumOf, dateiName, gespiegelt, nachgetragen, pruefpunktLabel, untUnterzeichner } from '../../data/editor';
 import type { Kontrolle, Projekt, PunktStatus, Settings } from '../../data/model';
 import { fmtDatum, fmtTimestamp } from '../../lib/format';
@@ -34,12 +36,15 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
   const bem = [...gespiegelt(k).map((m) => ({ pos: m.pos, text: m.text })), ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim())];
   const massn = MASSNAHMEN.find((m) => m.id === k.massnahme);
   const entwurf = k.status !== 'abgeschlossen';
+  // Bilder der Skizzen werden aus den Strichen erzeugt; nur neu rechnen, wenn sich die Bausteine ändern
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const extras = useMemo(() => extrasFuer(k), [k.bausteine, k.bloecke]);
 
   return (
     <div className="blatt-wrap">
       <article className="blatt" aria-label="Protokoll">
         <div className="bl-kopf">
-          <span className="bl-firma">{settings.firma || 'Firma'}</span>
+          {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma || 'Firma'}</span>}
           <span className="bl-adresse">
             {settings.firma}
             {settings.adresse && <br />}
@@ -132,6 +137,23 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
             </table>
           </div>
         )}
+
+        {extras.map((e, i) => (
+          <div key={i} className="bl-stack">
+            <span className="bl-h">{e.titel}:</span>
+            {e.text?.trim() && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{e.text}</p>}
+            {e.bilder.length > 0 && (
+              <div className={'bl-bilder' + (e.bilder.length > 1 ? ' zwei' : '')}>
+                {e.bilder.map((b, j) => (
+                  <figure key={j}>
+                    <img src={b.src} alt={b.text || e.titel} className={b.rahmen ? 'rahmen' : undefined} />
+                    {b.text && <figcaption>{b.text}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
 
         <div className="bl-erg">
           <span className="bl-h">Kontrollbeurteilung:</span>

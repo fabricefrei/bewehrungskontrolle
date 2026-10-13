@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { db } from '../data/db';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { db, uid } from '../data/db';
 import { TOTAL_PUNKTE } from '../data/catalog';
-import { STAND_SYM, alleOk, blockStand, bloeckeOf, geprueft, hatMangel, moveBlock, offenePunkte, projektSummary, toCfg, zeitSummary, type BlockId, type EditorBlock } from '../data/editor';
-import type { Kontrolle, Projekt, Settings } from '../data/model';
+import { STAND_SYM, alleOk, blockStand, bloeckeOf, geprueft, hatMangel, moveBlock, offenePunkte, projektSummary, toCfg, zeitSummary, BAUSTEINE, bausteinEinfuegen, type BlockTyp, type EditorBlock } from '../data/editor';
+import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
 import {
@@ -14,6 +14,10 @@ import {
   ProjektBlock,
   VisumBlock,
   ZeitBlock,
+  FreitextBaustein,
+  SkizzeBaustein,
+  FotosBaustein,
+  type BausteinProps,
   type BlockProps,
   type Upd,
 } from './kontrolle/Bloecke';
@@ -23,7 +27,7 @@ import {
 // damit beim Tippen nichts verloren geht und der Cursor nicht springt.
 
 /** Lokale Kopie der Kontrolle, die verzögert gespeichert wird */
-function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Upd] {
+function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Upd, () => Promise<unknown>] {
   const [k, setK] = useState(initial);
   const current = useRef(initial);
   const onUnsignedRef = useRef(onUnsigned);
@@ -34,9 +38,9 @@ function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Up
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
     const p = pending.current;
-    if (!p) return;
+    if (!p) return Promise.resolve();
     pending.current = null;
-    db.kontrollen.put(p);
+    return db.kontrollen.put(p);
   }, []);
 
   const upd = useCallback<Upd>(
@@ -71,20 +75,23 @@ function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Up
     };
   }, [flush]);
 
-  return [k, upd];
+  return [k, upd, flush];
 }
 
-const BODY: Record<BlockId, (p: BlockProps) => React.ReactNode> = {
+const BODY: Record<BlockTyp, (p: BausteinProps) => React.ReactNode> = {
   projekt: ProjektBlock,
   zeit: ZeitBlock,
   check: CheckBlock,
   bem: BemBlock,
   erg: ErgBlock,
+  freitext: FreitextBaustein,
+  skizze: SkizzeBaustein,
+  fotos: FotosBaustein,
 };
 
 export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
-  const [k, upd] = useAutosave(kontrolle, () => toast('Unterschriften entfernt, weil das Protokoll geändert wurde'));
+  const [k, upd, flush] = useAutosave(kontrolle, () => toast('Unterschriften entfernt, weil das Protokoll geändert wurde'));
   const signiert = !!(k.ing || k.unt);
   const layout = settings.layout ?? 'einspaltig';
   const [navOpen, setNavOpen] = useState(false);
@@ -93,6 +100,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
+  const [insertAt, setInsertAt] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [jump, setJump] = useState<{ id: string } | null>(null);
 
@@ -119,6 +127,27 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     if (layout === 'einspaltig') setNavOpen(false);
   };
 
+  const einfuegen = (typ: BausteinTyp) => {
+    const id = typ + '-' + uid().slice(0, 8);
+    setBloecke(bausteinEinfuegen(bloecke, insertAt, typ, id));
+    setInsertAt(null);
+    setJump({ id });
+  };
+  const duplizieren = (b: EditorBlock) => {
+    const id = b.typ + '-' + uid().slice(0, 8);
+    const bl = bausteinEinfuegen(bloecke, b.id, b.typ as BausteinTyp, id).map((x) => (x.id === id ? { ...x, titel: b.titel + ' (Kopie)' } : x));
+    upd((cur) => ({ bloecke: toCfg(bl), bausteine: { ...cur.bausteine, [id]: structuredClone(cur.bausteine?.[b.id] ?? {}) } }));
+    setMenuFor(null);
+  };
+  const loeschen = (b: EditorBlock) => {
+    const old = { bloecke: k.bloecke, bausteine: k.bausteine };
+    const rest = { ...k.bausteine };
+    delete rest[b.id];
+    upd({ bloecke: toCfg(bloecke.filter((x) => x.id !== b.id)), bausteine: rest });
+    setMenuFor(null);
+    toast('«' + b.titel + '» gelöscht', () => upd(old));
+  };
+
   const hide = (b: EditorBlock) => {
     const old = k.bloecke;
     setBloecke(bloecke.map((x) => (x.id === b.id ? { ...x, hidden: true } : x)));
@@ -127,7 +156,12 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   };
 
   const offen = offenePunkte(k, projekt);
-  const zurDurchsicht = () => navigate({ name: 'kontrolle', id: k.id, view: 'durchsicht' });
+  // Erst speichern, dann wechseln: der nächste Screen liest aus der Datenbank
+  const wechsle = async (view: 'durchsicht' | 'pdf') => {
+    await flush();
+    navigate({ name: 'kontrolle', id: k.id, view });
+  };
+  const zurDurchsicht = () => wechsle('durchsicht');
   const showNav = layout === 'geteilt' || (layout === 'einspaltig' && navOpen);
   const shown = layout === 'fokus' ? sichtbar.slice(fi, fi + 1) : sichtbar;
 
@@ -169,7 +203,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
       {layout === 'fokus' && (
         <div className="strip" style={{ gridTemplateColumns: `repeat(${sichtbar.length}, minmax(0, 1fr))` }}>
           {sichtbar.map((b, i) => {
-            const st = blockStand(b.id, k, projekt);
+            const st = blockStand(b, k, projekt);
             return (
               <button
                 key={b.id}
@@ -194,7 +228,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
               Blöcke
             </div>
             {bloecke.map((b, i) => {
-              const st = blockStand(b.id, k, projekt);
+              const st = blockStand(b, k, projekt);
               return (
                 <div key={b.id} className="jump-row">
                   <button className="jump-btn" onClick={() => jumpTo(b.id)}>
@@ -223,12 +257,13 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
             {shown.map((b) => {
               const i = bloecke.indexOf(b);
-              const st = blockStand(b.id, k, projekt);
+              const st = blockStand(b, k, projekt);
               const isCollapsed = layout !== 'fokus' && !!collapsed[b.id];
               const summary = b.id === 'projekt' ? projektSummary(k, projekt) : b.id === 'zeit' ? zeitSummary(k) : '';
-              const Body = BODY[b.id];
+              const Body = BODY[b.typ];
               return (
-                <section key={b.id} data-block={b.id} className="block" aria-label={b.titel}>
+                <Fragment key={b.id}>
+                  <section data-block={b.id} className="block" aria-label={b.titel}>
                   <div className="block-head" onClick={() => setCollapsed((c) => ({ ...c, [b.id]: !isCollapsed }))}>
                     <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingLeft: 16 }}>
                       {renaming === b.id ? (
@@ -309,6 +344,16 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                           Ausblenden
                         </button>
                       )}
+                      {b.baustein && b.typ !== 'fotos' && (
+                        <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
+                          Duplizieren
+                        </button>
+                      )}
+                      {b.baustein && (
+                        <button className="btn btn-secondary btn-48 btn-danger" onClick={() => loeschen(b)}>
+                          Löschen
+                        </button>
+                      )}
                     </div>
                   )}
                   {isCollapsed ? (
@@ -320,10 +365,16 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                     </button>
                   ) : (
                     <div className="block-body">
-                      <Body {...props} />
+                      <Body {...props} id={b.id} />
                     </div>
                   )}
-                </section>
+                  </section>
+                  {layout !== 'fokus' && (
+                    <button className="add-baustein" onClick={() => setInsertAt(b.id)}>
+                      <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>Baustein
+                    </button>
+                  )}
+                </Fragment>
               );
             })}
 
@@ -359,13 +410,39 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
           </>
         )}
         <div style={{ flex: 1 }} />
-        <button className="btn btn-secondary" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+        <button className="btn btn-secondary" onClick={() => wechsle('pdf')} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
           Vorschau
         </button>
         <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
           Protokoll abschliessen
         </button>
       </div>
+
+      {insertAt && (
+        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setInsertAt(null)}>
+          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="ins-title" style={{ width: 'min(520px, 100%)', gap: 16 }}>
+            <div className="dialog-title" id="ins-title">
+              Baustein einfügen
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', borderTop: 'var(--bw) solid var(--color-divider)' }}>
+              {(Object.keys(BAUSTEINE) as BausteinTyp[]).map((t) => (
+                <button key={t} className="ins-opt" onClick={() => einfuegen(t)}>
+                  <span style={{ fontSize: 18, fontWeight: 500 }}>{BAUSTEINE[t].titel}</span>
+                  <span className="muted" style={{ fontSize: 15 }}>
+                    {BAUSTEINE[t].beschreibung}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="muted" style={{ fontSize: 14 }}>
+              Gilt nur für dieses Protokoll. Erscheint im PDF nach den Kontrollbemerkungen.
+            </div>
+            <button className="btn btn-secondary" onClick={() => setInsertAt(null)} style={{ height: 52, alignSelf: 'flex-start', padding: '0 20px', fontSize: 17 }}>
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      )}
 
       {closeAsk && (
         <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setCloseAsk(false)}>

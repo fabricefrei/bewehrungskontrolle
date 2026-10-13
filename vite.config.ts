@@ -29,7 +29,7 @@ export default defineConfig({
       },
       workbox: {
         // mjs: Worker von pdf.js (PDF-Vorschau muss offline funktionieren)
-        globPatterns: ['**/*.{js,mjs,css,html,png,woff,woff2}', 'icon.svg'],
+        globPatterns: ['**/*.{js,mjs,css,html,png,woff2}', 'icon.svg'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: 'index.html',
       },

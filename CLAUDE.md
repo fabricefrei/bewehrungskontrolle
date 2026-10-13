@@ -18,7 +18,7 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert; `#/kontrolle/:id/durchsicht`, `…/unterschrift/ing|unt`), Toast, Toggle, Bemerkungsfeld, SignaturPad
 - `src/lib/` – Formatierung, Teilen/Download, Versand (Betreff/Text), Unterschrift (Striche → PNG)
 - `src/pdf/` – PDF-Erzeugung und -Vorschau (beide per dynamischem Import geladen)
-- `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`
+- `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`, `icons.css` (generiert)
 
 ## Befehle
 
@@ -26,6 +26,7 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - `npm run build` – Typprüfung + Build nach `dist/`
 - `npm run lint`
 - `npm test` – Unit-Tests (Vitest)
+- `npm run icons` – `src/styles/icons.css` aus den im Code verwendeten `ph-…`-Klassen erzeugen (neue Icons: Klasse verwenden, dann ausführen)
 
 ## Stand / Roadmap
 
@@ -34,5 +35,5 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 3. ✅ Unterschriften: Durchsicht als Protokollblatt (`ProtokollBlatt.tsx`, Vorlage fürs PDF) mit Visum-Feldern, Unterschreiben mit Stift (Pointer Events, Druck, Handballen-Erkennung), Ingenieur-Unterschrift hinterlegen (Einstellungen), Polier mit Vertretung / nicht anwesend / verweigert, Änderungen entfernen Unterschriften, Abschliessen → schreibgeschützt
 4. ✅ PDF-Erzeugung im Browser (`src/pdf/protokoll.ts`, pdf-lib, Helvetica, Seitenumbruch, Fusszeile «Seite x von y») + PDF-Vorschau mit pdf.js (`src/pdf/vorschau.ts`, nachgeladen, offline im Cache)
 5. ✅ Abschliessen und senden (Teilen-Menü mit Betreff/Text, Adresse in Zwischenablage, «gesendet»-Vermerk), PDF speichern, «Mail an mich einrichten» mit Test-PDF, Revisionen (Rev. 1, …, Original bleibt), Firmenangaben beim Abschluss eingefroren, «Als Basis für neue Kontrolle»
-6. ⬜ Optional: Fotos, Freitext/Skizze-Blöcke, Logo-Upload, Icon-Font auf genutzte Icons reduzieren
+6. ✅ Bausteine pro Protokoll («+ Baustein»): Freitext (mit Zeichnung), Skizze (Farben, Dicke, Radierer, + Platz; Stift zeichnet, Finger scrollt), Fotos (Kamera/Mediathek, verkleinert auf 1600 px JPEG, Bildtext) – im Blatt und im PDF; Logo-Upload (Einstellungen → Firma); Icons als generiertes CSS (`npm run icons`, läuft vor jedem Build) statt Icon-Schrift; Inter nur Latein
 7. ⬜ Hosting (privates Repo → Cloudflare Pages oder Netlify) und Test auf dem Tablet

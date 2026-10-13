@@ -1,46 +1,74 @@
 // Logik des Protokoll-Editors ohne UI: Blöcke, Fortschritt, gespiegelte Mängel, offene Punkte.
 
 import { GRUPPEN, TOTAL_PUNKTE, WETTER } from './catalog';
-import type { BlockCfg, Kontrolle, Projekt, Settings } from './model';
+import type { Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings } from './model';
 import { fmtDatum } from '../lib/format';
 
-export type BlockId = 'projekt' | 'zeit' | 'check' | 'bem' | 'erg';
+export type KernId = 'projekt' | 'zeit' | 'check' | 'bem' | 'erg';
+export type BlockTyp = KernId | BausteinTyp;
+export type BlockId = string;
 export type BlockStand = 'voll' | 'teil' | 'leer';
 
-export const BLOCKS: { id: BlockId; titel: string; pflicht?: boolean }[] = [
+export const BLOCKS: { id: KernId; titel: string; pflicht?: boolean }[] = [
   { id: 'projekt', titel: 'Projektdaten', pflicht: true },
   { id: 'zeit', titel: 'Datum / Zeit' },
   { id: 'check', titel: 'Checkliste Bewehrungskontrolle', pflicht: true },
   { id: 'bem', titel: 'Kontrollbemerkungen' },
   { id: 'erg', titel: 'Kontrollbeurteilung', pflicht: true },
 ];
-const BY_ID = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
+const BY_ID: Record<string, (typeof BLOCKS)[number]> = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
+
+/** Bausteine, die pro Protokoll eingefügt werden können */
+export const BAUSTEINE: Record<BausteinTyp, { titel: string; beschreibung: string }> = {
+  freitext: { titel: 'Freitext', beschreibung: 'Text- und Zeichenmodus' },
+  skizze: { titel: 'Skizze', beschreibung: 'Zeichenfläche in voller Breite' },
+  fotos: { titel: 'Fotos', beschreibung: 'Kamera oder Mediathek, nur wenn nötig' },
+};
 
 export interface EditorBlock {
   id: BlockId;
+  typ: BlockTyp;
   titel: string;
   pflicht: boolean;
   hidden: boolean;
+  baustein: boolean;
 }
 
-/** Blöcke in der Reihenfolge des Protokolls. Unbekannte IDs werden ignoriert, fehlende hinten angehängt. */
+const standardTitel = (c: BlockCfg) => (c.typ ? BAUSTEINE[c.typ].titel : BY_ID[c.id].titel);
+
+/** Blöcke in der Reihenfolge des Protokolls. Unbekannte IDs werden ignoriert, fehlende Kernblöcke hinten angehängt. */
 export function bloeckeOf(k: Pick<Kontrolle, 'bloecke'>): EditorBlock[] {
-  const cfg = (k.bloecke ?? []).filter((c) => BY_ID[c.id]);
+  const cfg = (k.bloecke ?? []).filter((c) => (c.typ ? !!BAUSTEINE[c.typ] : !!BY_ID[c.id]));
   const seen = new Set(cfg.map((c) => c.id));
   const all: BlockCfg[] = [...cfg, ...BLOCKS.filter((b) => !seen.has(b.id)).map((b) => ({ id: b.id }))];
   return all.map((c) => {
-    const def = BY_ID[c.id];
-    return { id: def.id, titel: c.titel?.trim() || def.titel, pflicht: !!def.pflicht, hidden: !def.pflicht && !!c.hidden };
+    const pflicht = !c.typ && !!BY_ID[c.id].pflicht;
+    return { id: c.id, typ: c.typ ?? (c.id as KernId), titel: c.titel?.trim() || standardTitel(c), pflicht, hidden: !pflicht && !!c.hidden, baustein: !!c.typ };
   });
 }
 
 export function toCfg(bl: EditorBlock[]): BlockCfg[] {
   return bl.map((b) => {
     const c: BlockCfg = { id: b.id };
-    if (b.titel !== BY_ID[b.id].titel) c.titel = b.titel;
+    if (b.baustein) c.typ = b.typ as BausteinTyp;
+    if (b.titel !== standardTitel(c)) c.titel = b.titel;
     if (b.hidden) c.hidden = true;
     return c;
   });
+}
+
+/** Baustein nach dem Block «nachId» einfügen. Liefert die neue Liste und die ID des Bausteins. */
+export function bausteinEinfuegen(bl: EditorBlock[], nachId: string | null, typ: BausteinTyp, id: string): EditorBlock[] {
+  const neu: EditorBlock = { id, typ, titel: BAUSTEINE[typ].titel, pflicht: false, hidden: false, baustein: true };
+  const i = nachId ? bl.findIndex((b) => b.id === nachId) : -1;
+  const a = [...bl];
+  a.splice(i < 0 ? a.length : i + 1, 0, neu);
+  return a;
+}
+
+/** Hat ein Baustein Inhalt? */
+export function bausteinVoll(x?: Baustein): boolean {
+  return !!(x?.text?.trim() || x?.zeichnung?.striche.some((s) => !s.radierer) || x?.fotos?.length);
 }
 
 /** Block um eine Position verschieben (dir −1 = nach oben) */
@@ -70,8 +98,12 @@ export function gespiegelt(k: Pick<Kontrolle, 'punkte' | 'bemerkungen'>): { id: 
 
 export const hatMangel = (k: Pick<Kontrolle, 'punkte'>) => Object.values(k.punkte).includes('m');
 
-export function blockStand(id: BlockId, k: Kontrolle, p?: Projekt): BlockStand | null {
-  switch (id) {
+export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?: Projekt): BlockStand | null {
+  switch (b.typ) {
+    case 'freitext':
+    case 'skizze':
+    case 'fotos':
+      return bausteinVoll(k.bausteine?.[b.id]) ? 'voll' : 'leer';
     case 'projekt': {
       const need = [k.bauteil, k.kontrolleur, ...(p?.objOn ? [k.objekt] : [])];
       const n = need.filter((x) => x?.trim()).length;

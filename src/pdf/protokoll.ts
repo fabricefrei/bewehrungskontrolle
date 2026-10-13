@@ -19,7 +19,7 @@ export interface PdfFirma {
 export interface PdfExtra {
   titel: string;
   text?: string;
-  bilder: { src: string; text?: string }[];
+  bilder: { src: string; text?: string; rahmen?: boolean }[];
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -302,6 +302,10 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
 
   // Zusätzliche Bausteine (Freitext, Skizze, Fotos)
   for (const e of extras) {
+    // Überschrift nicht allein am Seitenende stehen lassen: mit der ersten Zeile bzw. dem ersten Bild zusammenhalten
+    const erstesBild = e.bilder[0] && (await L.image(e.bilder[0].src));
+    const ersteH = e.text?.trim() ? LH * 2 : erstesBild ? Math.min(e.bilder.length > 1 ? 220 : 320, (erstesBild.height / erstesBild.width) * (e.bilder.length > 1 ? (W - 12) / 2 : W)) : 0;
+    L.ensure(ersteH + 24);
     heading(L, e.titel + ':');
     if (e.text?.trim()) {
       const lines = L.runs([{ text: e.text }], W);
@@ -325,6 +329,10 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
       for (let j = 0; j < reihe.length; j++) {
         const x = M.l + j * (cw + gap);
         const ih = await bildEinpassen(L, reihe[j].src, x, L.y, cw, hs[j]);
+        if (reihe[j].rahmen && imgs[j]) {
+          const iw = Math.min(cw, (imgs[j]!.width / imgs[j]!.height) * ih);
+          L.page.drawRectangle({ x, y: L.y - ih, width: iw, height: ih, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.5 });
+        }
         if (reihe[j].text) L.drawRuns(L.runs([{ text: reihe[j].text!, color: GREY }], cw, 8).slice(0, 2), x, L.y - ih - 2, 8);
       }
       L.y -= h;
