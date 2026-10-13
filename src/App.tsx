@@ -56,7 +56,7 @@ export default function App() {
     case 'kontrolle':
       title = kontrolle?.bk ?? '';
       back = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
-      body = kontrolle ? <KontrolleScreen kontrolle={kontrolle} projekt={kProjekt} /> : null;
+      body = kontrolle ? <KontrolleScreen key={kontrolle.id} kontrolle={kontrolle} projekt={kProjekt} settings={settings} /> : null;
       break;
     case 'maengel':
       title = 'Häufige Mängel';

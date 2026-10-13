@@ -1,6 +1,7 @@
 // Datenmodell der App. Alles wird lokal in IndexedDB gespeichert (siehe db.ts).
 
 export type Mode = 'dunkel' | 'hell' | 'sonnenlicht';
+export type EditorLayout = 'einspaltig' | 'geteilt' | 'fokus';
 
 export interface Objekt {
   name: string; // leer, wenn das Projekt keine Objekte nutzt (nur Poliere)
@@ -39,6 +40,13 @@ export interface Pendenz {
   bis: string; // ISO-Datum
 }
 
+/** Anordnung der Blöcke im Editor, pro Protokoll */
+export interface BlockCfg {
+  id: string; // Block-ID, z.B. 'check'
+  titel?: string; // eigener Titel, sonst Standardtitel
+  hidden?: boolean;
+}
+
 export interface Unterschrift {
   img?: string; // PNG als Data-URL
   name?: string;
@@ -59,16 +67,19 @@ export interface Kontrolle {
   kontrolleur?: string;
   datum?: string; // ISO-Datum, wird beim Start gesetzt
   von?: string; // HH:MM
+  datumAuto?: string; // beim Start gesetzt; weicht «datum» ab, gilt die Kontrolle als nachgetragen
+  vonAuto?: string;
   bis?: string;
   wetter?: Wetter;
   temp?: number;
-  betonDatum?: string;
+  betonDatum?: string; // ISO-Datum; leer = nächster Arbeitstag
   punkte: Record<string, PunktStatus>;
   bemerkungen: Record<string, string>; // Anmerkung pro Prüfpunkt
   zeilen: BemerkungsZeile[];
   ergebnis?: Ergebnis;
   massnahme?: Massnahme;
   pendenzen: Pendenz[];
+  bloecke?: BlockCfg[];
   ing?: Unterschrift;
   unt?: Unterschrift;
   sentAt?: number;
@@ -87,6 +98,7 @@ export interface Settings {
   adresse: string;
   hinweis: string;
   mode: Mode;
+  layout?: EditorLayout;
   maengel: Record<string, string[]>; // häufige Mängel pro Prüfpunkt
   lastBackup?: number;
 }

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../data/db';
+import { db, startWerte } from '../data/db';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
-import { clock, fmtDatum, fmtTimestamp, todayIso } from '../lib/format';
+import { geprueft } from '../data/editor';
+import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { KontrolleDialog } from './KontrolleDialog';
@@ -21,7 +22,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   const toggleSettings = () => navigate({ name: 'projekt', id: projekt.id, settings: !settingsOpen }, true);
 
   const open = async (k: Kontrolle) => {
-    if (k.status === 'vorbereitet') await db.kontrollen.update(k.id, { status: 'entwurf', datum: todayIso(), von: clock(), updatedAt: Date.now() });
+    if (k.status === 'vorbereitet') await db.kontrollen.update(k.id, { status: 'entwurf', ...(await startWerte()), updatedAt: Date.now() });
     navigate({ name: 'kontrolle', id: k.id });
   };
   const del = async (k: Kontrolle) => {
@@ -107,7 +108,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
         </div>
         {drafts.map((k) => {
           const prep = k.status === 'vorbereitet';
-          const checked = Object.keys(k.punkte).length;
+          const checked = geprueft(k);
           return (
             <div className="list-item" key={k.id}>
               <div className="list-item-row">

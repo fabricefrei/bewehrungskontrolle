@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Kontrolle, Projekt, Settings } from './model';
 import { HINWEIS, MAENGEL_DEFAULT } from './catalog';
+import { clock, todayIso } from '../lib/format';
 
 // Lokale Datenbank im Browser (IndexedDB). Kein Server.
 export const db = new Dexie('baukontrolle') as Dexie & {
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   adresse: '',
   hinweis: HINWEIS,
   mode: 'dunkel',
+  layout: 'einspaltig',
   maengel: MAENGEL_DEFAULT,
 };
 
@@ -48,6 +50,15 @@ export async function nextBk(nr: string): Promise<string> {
     return Number.isFinite(n) && n > m ? n : m;
   }, 0);
   return prefix + String(max + 1).padStart(3, '0');
+}
+
+/** Werte beim Start einer Kontrolle: Datum und Zeit jetzt, Witterung vom letzten Protokoll desselben Tages */
+export async function startWerte(): Promise<Pick<Kontrolle, 'datum' | 'von' | 'datumAuto' | 'vonAuto' | 'wetter' | 'temp'>> {
+  const datum = todayIso();
+  const von = clock();
+  const heute = await db.kontrollen.filter((k) => k.datum === datum && k.status !== 'vorbereitet').toArray();
+  const last = heute.filter((k) => k.wetter || k.temp != null).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return { datum, von, datumAuto: datum, vonAuto: von, wetter: last?.wetter, temp: last?.temp };
 }
 
 /** Browser bitten, die Daten nicht automatisch zu löschen */

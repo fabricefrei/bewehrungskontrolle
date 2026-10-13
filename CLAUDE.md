@@ -13,8 +13,8 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 
 ## Struktur
 
-- `src/data/` – Modell (`model.ts`), Datenbank (`db.ts`), Vorlageninhalte (`catalog.ts`), Sicherung (`backup.ts`)
-- `src/screens/` – ein Screen pro Datei
+- `src/data/` – Modell (`model.ts`), Datenbank (`db.ts`), Vorlageninhalte (`catalog.ts`), Sicherung (`backup.ts`), Editor-Logik ohne UI (`editor.ts`, mit Tests)
+- `src/screens/` – ein Screen pro Datei; Blöcke des Protokoll-Editors in `src/screens/kontrolle/`
 - `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert), Toast, Toggle
 - `src/lib/` – Formatierung, Teilen/Download
 - `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`
@@ -24,11 +24,12 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 - `npm run dev` – Entwicklungsserver
 - `npm run build` – Typprüfung + Build nach `dist/`
 - `npm run lint`
+- `npm test` – Unit-Tests (Vitest)
 
 ## Stand / Roadmap
 
 1. ✅ Grundgerüst: PWA, Speicher, Projekte (anlegen, bearbeiten, sortieren, exportieren, importieren, löschen), Kontrolle starten/vorbereiten, Entwürfe/Abgeschlossen-Listen, Häufige Mängel, Einstellungen, Sicherung
-2. ⬜ Protokoll-Editor: Blöcke (Kopf, Projektdaten, Plan, Datum/Zeit mit Witterung, Checkliste, Kontrollbemerkungen, Beurteilung + Massnahme, Pendenzen, Hinweis, Visum, Ablage), Block-Navigation, Layouts (einspaltig/geteilt/fokus)
+2. ✅ Protokoll-Editor: Blöcke (Projektdaten inkl. Objekt/Plan, Datum/Zeit mit Witterung und Betonierdatum, Checkliste, Kontrollbemerkungen mit Spiegelung der Mängel, Beurteilung + Massnahme, Pendenzen; fest: Hinweis, Visum, Ablage), Sprungliste, Blöcke verschieben/umbenennen/ausblenden, Layouts (einspaltig/geteilt/fokus, Einstellungen), Autosave, Abschliessen-Dialog mit offenen Punkten
 3. ⬜ Unterschriften (Stift, Pointer Events) – Ingenieur hinterlegt, Unternehmer/Polier vor Ort
 4. ⬜ PDF-Erzeugung im Browser (pdf-lib) + PDF-Vorschau
 5. ⬜ Abschliessen und senden (Teilen-Menü), «Mail an mich einrichten», Revisionen (Rev. 1, …)

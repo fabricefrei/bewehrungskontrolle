@@ -7,6 +7,7 @@ export interface Pruefpunkt {
   id: string;
   label: string;
   sub?: string; // Unterpunkte, mit « · » getrennt, * = Pflicht
+  bauleitung?: boolean; // Hinweis «* Verantwortung bei der Bauleitung»
 }
 export interface Gruppe {
   id: string;
@@ -25,7 +26,7 @@ export const GRUPPEN: Gruppe[] = [
       { id: 'u4', label: 'Anschlussbewehrung' },
     ],
   },
-  { id: 's', title: 'Schalung', items: [{ id: 's1', label: 'Schalung', sub: 'Oberfläche Arbeitsfugen / Rauigkeit · Aussparungen * · Sauberkeit / Dichtigkeit *' }] },
+  { id: 's', title: 'Schalung', items: [{ id: 's1', label: 'Schalung', bauleitung: true, sub: 'Oberfläche Arbeitsfugen / Rauigkeit · Aussparungen * · Sauberkeit / Dichtigkeit *' }] },
   {
     id: 'e',
     title: 'Statische Einlagen',
@@ -37,8 +38,8 @@ export const GRUPPEN: Gruppe[] = [
       },
     ],
   },
-  { id: 'h', title: 'Einlagen Haustechnik', items: [{ id: 'h1', label: 'Einlagen Haustechnik', sub: 'Sanitär · Lüftung · Elektro' }] },
-  { id: 'a', title: 'Einlagen Abdichtung', items: [{ id: 'a1', label: 'Einlagen Abdichtung' }] },
+  { id: 'h', title: 'Einlagen Haustechnik', items: [{ id: 'h1', label: 'Einlagen Haustechnik', bauleitung: true, sub: 'Sanitär · Lüftung · Elektro' }] },
+  { id: 'a', title: 'Einlagen Abdichtung', items: [{ id: 'a1', label: 'Einlagen Abdichtung', bauleitung: true }] },
   {
     id: 'd',
     title: 'Diverses',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { exportAll, importFile } from '../data/backup';
 import { requestPersistence, updateSettings } from '../data/db';
-import type { Mode, Settings } from '../data/model';
+import type { EditorLayout, Mode, Settings } from '../data/model';
 import { fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
@@ -20,6 +20,11 @@ const MODES: [Mode, string, string][] = [
   ['dunkel', 'Dunkel', 'Standard, blendarm'],
   ['hell', 'Hell', 'Helle Umgebung'],
   ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
+];
+const LAYOUTS: [EditorLayout, string, string][] = [
+  ['einspaltig', 'Einspaltig', 'Alle Blöcke untereinander, Sprungliste bei Bedarf'],
+  ['geteilt', 'Geteilt', 'Sprungliste immer links sichtbar'],
+  ['fokus', 'Fokus', 'Ein Block aufs Mal, mit Zurück und Weiter'],
 ];
 
 export function EinstellungenScreen({ settings }: { settings: Settings }) {
@@ -103,41 +108,51 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
       </Section>
 
       <Section title="Darstellung" wide>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          {MODES.map(([id, label, desc]) => {
-            const on = settings.mode === id;
-            return (
-              <button
-                key={id}
-                onClick={() => updateSettings({ mode: id })}
-                aria-pressed={on}
-                style={{
-                  minHeight: 96,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '14px 16px',
-                  border: `${on ? '2px' : '1px'} solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`,
-                  background: 'var(--field-bg)',
-                  color: 'var(--color-text)',
-                  font: 'inherit',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  borderRadius: 'var(--radius-md)',
-                }}
-              >
-                <span style={{ fontSize: 19, fontWeight: 500 }}>{label}</span>
-                <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8, fontSize: 14 }}>
-                  <span className="muted">{desc}</span>
-                  <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{on ? '● Aktiv' : ''}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <Choice options={MODES} value={settings.mode} onPick={(mode) => updateSettings({ mode })} />
       </Section>
+
+      <Section title="Protokoll-Editor" wide>
+        <Choice options={LAYOUTS} value={settings.layout ?? 'einspaltig'} onPick={(layout) => updateSettings({ layout })} />
+      </Section>
+    </div>
+  );
+}
+
+function Choice<T extends string>({ options, value, onPick }: { options: [T, string, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+      {options.map(([id, label, desc]) => {
+        const on = value === id;
+        return (
+          <button
+            key={id}
+            onClick={() => onPick(id)}
+            aria-pressed={on}
+            style={{
+              minHeight: 96,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '14px 16px',
+              border: `${on ? '2px' : '1px'} solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`,
+              background: 'var(--field-bg)',
+              color: 'var(--color-text)',
+              font: 'inherit',
+              textAlign: 'left',
+              cursor: 'pointer',
+              borderRadius: 'var(--radius-md)',
+            }}
+          >
+            <span style={{ fontSize: 19, fontWeight: 500 }}>{label}</span>
+            <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8, fontSize: 14 }}>
+              <span className="muted">{desc}</span>
+              <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{on ? '● Aktiv' : ''}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
