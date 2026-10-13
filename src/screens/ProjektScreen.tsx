@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../data/db';
+import { db, getSettings, nextBk, startWerte, uid } from '../data/db';
+import { sendeProtokoll } from '../lib/versand';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
-import { clock, fmtDatum, fmtTimestamp, todayIso } from '../lib/format';
+import { geprueft } from '../data/editor';
+import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { KontrolleDialog } from './KontrolleDialog';
@@ -21,7 +23,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   const toggleSettings = () => navigate({ name: 'projekt', id: projekt.id, settings: !settingsOpen }, true);
 
   const open = async (k: Kontrolle) => {
-    if (k.status === 'vorbereitet') await db.kontrollen.update(k.id, { status: 'entwurf', datum: todayIso(), von: clock(), updatedAt: Date.now() });
+    if (k.status === 'vorbereitet') await db.kontrollen.update(k.id, { status: 'entwurf', ...(await startWerte()), updatedAt: Date.now() });
     navigate({ name: 'kontrolle', id: k.id });
   };
   const del = async (k: Kontrolle) => {
@@ -29,7 +31,34 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
     setMenuFor(null);
     toast(k.status === 'abgeschlossen' ? 'Protokoll gelöscht' : 'Entwurf gelöscht', () => db.kontrollen.put(k));
   };
-  const soon = () => toast('Kommt im nächsten Schritt');
+  const settings = useLiveQuery(() => getSettings(), []);
+  const senden = async (k: Kontrolle) => settings && (await sendeProtokoll(k, projekt, settings, toast));
+  // Neue Kontrolle mit Objekt, Bauteil, Plan und Block-Anordnung einer früheren, als vorbereiteter Entwurf
+  const alsBasis = async (k: Kontrolle) => {
+    const now = Date.now();
+    const neu: Kontrolle = {
+      id: uid(),
+      projektId: projekt.id,
+      bk: await nextBk(projekt.nr),
+      status: 'vorbereitet',
+      objekt: k.objekt,
+      polier: k.polier,
+      bauteil: k.bauteil,
+      plan: k.plan,
+      planIndex: k.planIndex,
+      kontrolleur: k.kontrolleur,
+      bloecke: k.bloecke,
+      punkte: {},
+      bemerkungen: {},
+      zeilen: [],
+      pendenzen: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.kontrollen.add(neu);
+    setMenuFor(null);
+    toast('Als Entwurf vorbereitet: ' + neu.bk);
+  };
 
   const listed = projekt.objekte.filter((o) => (projekt.objOn ? o.name : o.polier));
 
@@ -107,7 +136,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
         </div>
         {drafts.map((k) => {
           const prep = k.status === 'vorbereitet';
-          const checked = Object.keys(k.punkte).length;
+          const checked = geprueft(k);
           return (
             <div className="list-item" key={k.id}>
               <div className="list-item-row">
@@ -134,10 +163,12 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
               </div>
               {menuFor === k.id && (
                 <div className="list-menu">
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
-                    PDF ansehen
-                  </button>
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
+                  {!prep && (
+                    <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
+                      PDF ansehen
+                    </button>
+                  )}
+                  <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>
                   <button className="btn btn-secondary btn-48 btn-danger" onClick={() => del(k)}>
@@ -182,10 +213,13 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
+                  <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                    Ansehen
+                  </button>
+                  <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
                     PDF
                   </button>
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
+                  <button className="btn btn-secondary btn-48" onClick={() => senden(k)}>
                     {k.sentAt ? 'Erneut senden' : 'Senden'}
                   </button>
                   <button className="btn btn-secondary btn-sq" aria-label="Weitere Aktionen" onClick={() => setMenuFor(menuFor === k.id ? null : k.id)}>
@@ -195,7 +229,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
               </div>
               {menuFor === k.id && (
                 <div className="list-menu">
-                  <button className="btn btn-secondary btn-48" onClick={soon}>
+                  <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>
                   <button className="btn btn-secondary btn-48 btn-danger" onClick={() => del(k)}>

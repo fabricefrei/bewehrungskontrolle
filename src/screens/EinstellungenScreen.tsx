@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { exportAll, importFile } from '../data/backup';
 import { requestPersistence, updateSettings } from '../data/db';
-import type { Mode, Settings } from '../data/model';
+import type { EditorLayout, Mode, Settings } from '../data/model';
 import { fmtTimestamp } from '../lib/format';
 import { pickFile, shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
+import { navigate } from '../ui/route';
+import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
 
 const PROFIL: [keyof Settings, string][] = [
   ['name', 'Name'],
@@ -20,6 +22,11 @@ const MODES: [Mode, string, string][] = [
   ['dunkel', 'Dunkel', 'Standard, blendarm'],
   ['hell', 'Hell', 'Helle Umgebung'],
   ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
+];
+const LAYOUTS: [EditorLayout, string, string][] = [
+  ['einspaltig', 'Einspaltig', 'Alle Blöcke untereinander, Sprungliste bei Bedarf'],
+  ['geteilt', 'Geteilt', 'Sprungliste immer links sichtbar'],
+  ['fokus', 'Fokus', 'Ein Block aufs Mal, mit Zurück und Weiter'],
 ];
 
 export function EinstellungenScreen({ settings }: { settings: Settings }) {
@@ -54,12 +61,90 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         {PROFIL.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
         ))}
+        <button className="btn btn-secondary" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16, gap: 8 }} onClick={() => navigate({ name: 'einstellungen', mail: true })}>
+          <i className="ph ph-paper-plane-tilt" style={{ fontSize: 20 }} aria-hidden />
+          Mail an mich einrichten
+        </button>
+      </Section>
+
+      <Section title="Unterschrift">
+        <p className="muted small" style={{ margin: 0 }}>
+          Wird in der Durchsicht mit einem Tipp ins Feld «Kontrolle durch» eingesetzt.
+        </p>
+        <div className="sig-box" style={{ background: '#f3f5fe', justifyContent: 'center' }}>
+          {settings.unterschrift ? (
+            <img src={settings.unterschrift} alt="Hinterlegte Unterschrift" style={{ maxHeight: 100, maxWidth: '100%' }} />
+          ) : (
+            <span style={{ color: '#595d6c', fontSize: 15 }}>Keine Unterschrift hinterlegt</span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={() => navigate({ name: 'einstellungen', unterschrift: true })}>
+            {settings.unterschrift ? 'Neu unterschreiben' : 'Unterschrift hinterlegen'}
+          </button>
+          {settings.unterschrift && (
+            <button
+              className="btn btn-secondary btn-danger"
+              style={{ height: 52, padding: '0 18px', fontSize: 16 }}
+              onClick={() => {
+                const old = settings.unterschrift;
+                updateSettings({ unterschrift: undefined });
+                toast('Unterschrift entfernt', () => updateSettings({ unterschrift: old }));
+              }}
+            >
+              Entfernen
+            </button>
+          )}
+        </div>
       </Section>
 
       <Section title="Firma">
         {FIRMA.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
         ))}
+        <div className="field">
+          <span className="field-label" style={{ fontWeight: 500 }}>
+            Logo (Protokoll und PDF)
+          </span>
+          <div className="sig-box" style={{ background: '#ffffff', justifyContent: 'center', height: 100 }}>
+            {settings.logo ? (
+              <img src={settings.logo} alt="Firmenlogo" style={{ maxHeight: 80, maxWidth: '100%' }} />
+            ) : (
+              <span style={{ color: '#595d6c', fontSize: 15 }}>Kein Logo – im Kopf steht der Firmenname</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-secondary"
+              style={{ height: 52, padding: '0 18px', fontSize: 16 }}
+              onClick={async () => {
+                const [f] = await bilderWaehlen();
+                if (!f) return;
+                try {
+                  await updateSettings({ logo: await logoVerkleinern(f) });
+                  toast('Logo gespeichert');
+                } catch {
+                  toast('Bild konnte nicht gelesen werden');
+                }
+              }}
+            >
+              {settings.logo ? 'Logo ersetzen' : 'Logo wählen'}
+            </button>
+            {settings.logo && (
+              <button
+                className="btn btn-secondary btn-danger"
+                style={{ height: 52, padding: '0 18px', fontSize: 16 }}
+                onClick={() => {
+                  const old = settings.logo;
+                  updateSettings({ logo: undefined });
+                  toast('Logo entfernt', () => updateSettings({ logo: old }));
+                }}
+              >
+                Entfernen
+              </button>
+            )}
+          </div>
+        </div>
         <div className="field">
           <label htmlFor="st-hinweis">Haftungshinweis</label>
           <textarea id="st-hinweis" className="input big" value={settings.hinweis} onChange={set('hinweis')} />
@@ -103,41 +188,51 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
       </Section>
 
       <Section title="Darstellung" wide>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          {MODES.map(([id, label, desc]) => {
-            const on = settings.mode === id;
-            return (
-              <button
-                key={id}
-                onClick={() => updateSettings({ mode: id })}
-                aria-pressed={on}
-                style={{
-                  minHeight: 96,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '14px 16px',
-                  border: `${on ? '2px' : '1px'} solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`,
-                  background: 'var(--field-bg)',
-                  color: 'var(--color-text)',
-                  font: 'inherit',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  borderRadius: 'var(--radius-md)',
-                }}
-              >
-                <span style={{ fontSize: 19, fontWeight: 500 }}>{label}</span>
-                <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8, fontSize: 14 }}>
-                  <span className="muted">{desc}</span>
-                  <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{on ? '● Aktiv' : ''}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <Choice options={MODES} value={settings.mode} onPick={(mode) => updateSettings({ mode })} />
       </Section>
+
+      <Section title="Protokoll-Editor" wide>
+        <Choice options={LAYOUTS} value={settings.layout ?? 'einspaltig'} onPick={(layout) => updateSettings({ layout })} />
+      </Section>
+    </div>
+  );
+}
+
+function Choice<T extends string>({ options, value, onPick }: { options: [T, string, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+      {options.map(([id, label, desc]) => {
+        const on = value === id;
+        return (
+          <button
+            key={id}
+            onClick={() => onPick(id)}
+            aria-pressed={on}
+            style={{
+              minHeight: 96,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '14px 16px',
+              border: `${on ? '2px' : '1px'} solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`,
+              background: 'var(--field-bg)',
+              color: 'var(--color-text)',
+              font: 'inherit',
+              textAlign: 'left',
+              cursor: 'pointer',
+              borderRadius: 'var(--radius-md)',
+            }}
+          >
+            <span style={{ fontSize: 19, fontWeight: 500 }}>{label}</span>
+            <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8, fontSize: 14 }}>
+              <span className="muted">{desc}</span>
+              <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{on ? '● Aktiv' : ''}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

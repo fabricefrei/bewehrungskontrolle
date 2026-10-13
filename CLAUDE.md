@@ -13,24 +13,27 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 
 ## Struktur
 
-- `src/data/` – Modell (`model.ts`), Datenbank (`db.ts`), Vorlageninhalte (`catalog.ts`), Sicherung (`backup.ts`)
-- `src/screens/` – ein Screen pro Datei
-- `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert), Toast, Toggle
-- `src/lib/` – Formatierung, Teilen/Download
-- `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`
+- `src/data/` – Modell (`model.ts`), Datenbank (`db.ts`), Vorlageninhalte (`catalog.ts`), Sicherung (`backup.ts`), Editor-Logik ohne UI (`editor.ts`, mit Tests)
+- `src/screens/` – ein Screen pro Datei; Blöcke des Protokoll-Editors in `src/screens/kontrolle/`
+- `src/ui/` – Routing (Hash, damit die Android-Zurück-Taste funktioniert; `#/kontrolle/:id/durchsicht`, `…/unterschrift/ing|unt`), Toast, Toggle, Bemerkungsfeld, SignaturPad
+- `src/lib/` – Formatierung, Teilen/Download, Versand (Betreff/Text), Unterschrift (Striche → PNG)
+- `src/pdf/` – PDF-Erzeugung und -Vorschau (beide per dynamischem Import geladen)
+- `src/styles/` – `nocturne.css` (Design-System aus Claude Design), `app.css`, `themes.ts`, `icons.css` (generiert)
 
 ## Befehle
 
 - `npm run dev` – Entwicklungsserver
 - `npm run build` – Typprüfung + Build nach `dist/`
 - `npm run lint`
+- `npm test` – Unit-Tests (Vitest)
+- `npm run icons` – `src/styles/icons.css` aus den im Code verwendeten `ph-…`-Klassen erzeugen (neue Icons: Klasse verwenden, dann ausführen)
 
 ## Stand / Roadmap
 
 1. ✅ Grundgerüst: PWA, Speicher, Projekte (anlegen, bearbeiten, sortieren, exportieren, importieren, löschen), Kontrolle starten/vorbereiten, Entwürfe/Abgeschlossen-Listen, Häufige Mängel, Einstellungen, Sicherung
-2. ⬜ Protokoll-Editor: Blöcke (Kopf, Projektdaten, Plan, Datum/Zeit mit Witterung, Checkliste, Kontrollbemerkungen, Beurteilung + Massnahme, Pendenzen, Hinweis, Visum, Ablage), Block-Navigation, Layouts (einspaltig/geteilt/fokus)
-3. ⬜ Unterschriften (Stift, Pointer Events) – Ingenieur hinterlegt, Unternehmer/Polier vor Ort
-4. ⬜ PDF-Erzeugung im Browser (pdf-lib) + PDF-Vorschau
-5. ⬜ Abschliessen und senden (Teilen-Menü), «Mail an mich einrichten», Revisionen (Rev. 1, …)
-6. ⬜ Optional: Fotos, Freitext/Skizze-Blöcke, Logo-Upload, Icon-Font auf genutzte Icons reduzieren
+2. ✅ Protokoll-Editor: Blöcke (Projektdaten inkl. Objekt/Plan, Datum/Zeit mit Witterung und Betonierdatum, Checkliste, Kontrollbemerkungen mit Spiegelung der Mängel, Beurteilung + Massnahme, Pendenzen; fest: Hinweis, Visum, Ablage), Sprungliste, Blöcke verschieben/umbenennen/ausblenden, Layouts (einspaltig/geteilt/fokus, Einstellungen), Autosave, Abschliessen-Dialog mit offenen Punkten
+3. ✅ Unterschriften: Durchsicht als Protokollblatt (`ProtokollBlatt.tsx`, Vorlage fürs PDF) mit Visum-Feldern, Unterschreiben mit Stift (Pointer Events, Druck, Handballen-Erkennung), Ingenieur-Unterschrift hinterlegen (Einstellungen), Polier mit Vertretung / nicht anwesend / verweigert, Änderungen entfernen Unterschriften, Abschliessen → schreibgeschützt
+4. ✅ PDF-Erzeugung im Browser (`src/pdf/protokoll.ts`, pdf-lib, Helvetica, Seitenumbruch, Fusszeile «Seite x von y») + PDF-Vorschau mit pdf.js (`src/pdf/vorschau.ts`, nachgeladen, offline im Cache)
+5. ✅ Abschliessen und senden (Teilen-Menü mit Betreff/Text, Adresse in Zwischenablage, «gesendet»-Vermerk), PDF speichern, «Mail an mich einrichten» mit Test-PDF, Revisionen (Rev. 1, …, Original bleibt), Firmenangaben beim Abschluss eingefroren, «Als Basis für neue Kontrolle»
+6. ✅ Bausteine pro Protokoll («+ Baustein»): Freitext (mit Zeichnung), Skizze (Farben, Dicke, Radierer, + Platz; Stift zeichnet, Finger scrollt), Fotos (Kamera/Mediathek, verkleinert auf 1600 px JPEG, Bildtext) – im Blatt und im PDF; Logo-Upload (Einstellungen → Firma); Icons als generiertes CSS (`npm run icons`, läuft vor jedem Build) statt Icon-Schrift; Inter nur Latein
 7. ⬜ Hosting (privates Repo → Cloudflare Pages oder Netlify) und Test auf dem Tablet

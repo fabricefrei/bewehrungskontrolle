@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Kontrolle, Projekt, Settings } from './model';
 import { HINWEIS, MAENGEL_DEFAULT } from './catalog';
+import { clock, todayIso } from '../lib/format';
 
 // Lokale Datenbank im Browser (IndexedDB). Kein Server.
 export const db = new Dexie('baukontrolle') as Dexie & {
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   adresse: '',
   hinweis: HINWEIS,
   mode: 'dunkel',
+  layout: 'einspaltig',
   maengel: MAENGEL_DEFAULT,
 };
 
@@ -50,6 +52,15 @@ export async function nextBk(nr: string): Promise<string> {
   return prefix + String(max + 1).padStart(3, '0');
 }
 
+/** Werte beim Start einer Kontrolle: Datum und Zeit jetzt, Witterung vom letzten Protokoll desselben Tages */
+export async function startWerte(): Promise<Pick<Kontrolle, 'datum' | 'von' | 'datumAuto' | 'vonAuto' | 'wetter' | 'temp'>> {
+  const datum = todayIso();
+  const von = clock();
+  const heute = await db.kontrollen.filter((k) => k.datum === datum && k.status !== 'vorbereitet').toArray();
+  const last = heute.filter((k) => k.wetter || k.temp != null).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return { datum, von, datumAuto: datum, vonAuto: von, wetter: last?.wetter, temp: last?.temp };
+}
+
 /** Browser bitten, die Daten nicht automatisch zu löschen */
 export async function requestPersistence(): Promise<boolean> {
   try {
@@ -58,4 +69,33 @@ export async function requestPersistence(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Revisionsnummer aus der Protokollnummer, z.B. «P1002-BK-014 Rev. 2» → 2 */
+export const revOf = (bk: string) => Number(/ Rev\. (\d+)$/.exec(bk)?.[1] ?? 0);
+export const bkBasis = (bk: string) => bk.replace(/ Rev\. \d+$/, '');
+
+/** Korrektur eines abgeschlossenen Protokolls: neue Revision als Entwurf, ohne Unterschriften. Das Original bleibt erhalten. */
+export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
+  const basis = bkBasis(k.bk);
+  const alle = await db.kontrollen.where('bk').startsWith(basis).toArray();
+  const n = Math.max(0, ...alle.filter((x) => bkBasis(x.bk) === basis).map((x) => revOf(x.bk))) + 1;
+  const now = Date.now();
+  const rev: Kontrolle = {
+    ...k,
+    id: uid(),
+    bk: basis + ' Rev. ' + n,
+    status: 'entwurf',
+    revVon: k.id,
+    ing: undefined,
+    unt: undefined,
+    bis: undefined,
+    closedAt: undefined,
+    sentAt: undefined,
+    abschluss: undefined,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.kontrollen.add(rev);
+  return rev;
 }

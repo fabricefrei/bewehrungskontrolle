@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { db, getSettings, nextBk, uid } from '../data/db';
+import { db, getSettings, nextBk, startWerte, uid } from '../data/db';
 import type { Kontrolle, Projekt } from '../data/model';
-import { clock, todayIso } from '../lib/format';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 
@@ -33,8 +32,7 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
       plan: projekt.planOn ? plan.trim() : undefined,
       planIndex: projekt.planOn ? '0' : undefined,
       kontrolleur: [s.name, s.funktion].filter(Boolean).join(', '),
-      datum: mode === 'start' ? todayIso() : undefined,
-      von: mode === 'start' ? clock() : undefined,
+      ...(mode === 'start' ? await startWerte() : {}),
       punkte: {},
       bemerkungen: {},
       zeilen: [],
