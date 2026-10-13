@@ -24,7 +24,7 @@ Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit brauc
 | – | Abgleich mit Prototyp und `Designentscheidungen.md` | ✅ |
 | 7 | Hosting (Cloudflare Pages oder Netlify, privates Repo) und Test auf dem echten Tablet | ⬜ offen |
 
-- Branch: `claude/fervent-bardeen-qt662i`, Pull Request: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (gegen `main`).
+- Branch: `claude/fervent-bardeen-qt662i`. Pull Requests: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (Schritte 2–6, gemergt), fabricefrei/Bewehrungskontrolle-Protokoll-#3 (Handy-Format, Abgleich mit den Designentscheidungen, Übergabe; offen). Ist ein PR gemergt, neue Arbeit auf einem frischen Stand von `main` beginnen und einen neuen PR öffnen.
 - **Nächster Schritt laut Nutzer:** Er testet die App selbst und formuliert danach konkrete Anpassungen. Alles bisher ist nur im Browser (Chromium) getestet, **nicht auf dem echten Tablet**.
 
 ## 3. Befehle
