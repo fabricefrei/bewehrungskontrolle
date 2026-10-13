@@ -10,7 +10,7 @@ describe('Versand', () => {
   it('bildet Betreff und Text', () => {
     expect(mailBetreff(k, p)).toBe('Baukontrolle Lindenareal 3 – Haus 8 Decke 1.OG – 08.10.2026');
     expect(mailText(k, p)).toBe(
-      'P1002-BK-014\nErgebnis: Stichprobenartig kontrolliert mit Mängeln – Erneute Kontrolle\n\nPendenzen:\n1) Fugenband – ARGE\n\nPDF im Anhang: 20261008_Linden_Haus8_Decke1OG.pdf',
+      'P1002-BK-014\nErgebnis: Stichprobenartig kontrolliert mit Mängeln – Erneute Kontrolle\n\nPDF im Anhang: 20261008_Linden_Haus8_Decke1OG.pdf',
     );
   });
   it('liest Revisionen aus der Protokollnummer', () => {

@@ -26,7 +26,6 @@ export const DEFAULT_SETTINGS: Settings = {
   adresse: '',
   hinweis: HINWEIS,
   mode: 'dunkel',
-  layout: 'einspaltig',
   maengel: MAENGEL_DEFAULT,
 };
 
@@ -75,7 +74,11 @@ export async function requestPersistence(): Promise<boolean> {
 export const revOf = (bk: string) => Number(/ Rev\. (\d+)$/.exec(bk)?.[1] ?? 0);
 export const bkBasis = (bk: string) => bk.replace(/ Rev\. \d+$/, '');
 
-/** Korrektur eines abgeschlossenen Protokolls: neue Revision als Entwurf, ohne Unterschriften. Das Original bleibt erhalten. */
+/**
+ * Neue Revision als Entwurf, ohne Unterschriften. Das Original bleibt erhalten:
+ * - nach dem Abschliessen («Korrigieren») bleibt es abgeschlossen,
+ * - bei einem unterschriebenen Entwurf («Zurück zur Bearbeitung») wird es als unterschriebene Fassung abgelegt (Status «ersetzt»).
+ */
 export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
   const basis = bkBasis(k.bk);
   const alle = await db.kontrollen.where('bk').startsWith(basis).toArray();
@@ -96,6 +99,9 @@ export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
     createdAt: now,
     updatedAt: now,
   };
-  await db.kontrollen.add(rev);
+  await db.transaction('rw', db.kontrollen, async () => {
+    if (k.status !== 'abgeschlossen') await db.kontrollen.update(k.id, { status: 'ersetzt', bis: k.bis ?? clock(), closedAt: Date.now(), updatedAt: Date.now() });
+    await db.kontrollen.add(rev);
+  });
   return rev;
 }

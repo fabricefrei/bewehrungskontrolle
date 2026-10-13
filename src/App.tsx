@@ -7,6 +7,7 @@ import { ProjekteScreen } from './screens/ProjekteScreen';
 import { ProjektScreen } from './screens/ProjektScreen';
 import { KontrolleScreen } from './screens/KontrolleScreen';
 import { DurchsichtScreen } from './screens/DurchsichtScreen';
+import { gesperrt } from './data/editor';
 import { UnterschriftScreen } from './screens/UnterschriftScreen';
 import { PdfScreen } from './screens/PdfScreen';
 import { MailScreen } from './screens/MailScreen';
@@ -61,8 +62,8 @@ export default function App() {
       body = projekt ? <ProjektScreen projekt={projekt} settingsOpen={!!route.settings} /> : null;
       break;
     case 'kontrolle': {
-      const closed = kontrolle?.status === 'abgeschlossen';
-      // Abgeschlossene Protokolle sind schreibgeschützt: immer die Durchsicht zeigen
+      // Abgeschlossene und ersetzte Protokolle sind schreibgeschützt: Abschluss-Screen bzw. Durchsicht, oder PDF
+      const closed = !!kontrolle && gesperrt(kontrolle);
       const view = closed && route.view !== 'pdf' ? 'durchsicht' : route.view;
       const editor: Route = { name: 'kontrolle', id: route.id };
       const projektBack: [Route, string] = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
@@ -74,14 +75,16 @@ export default function App() {
         back = closed ? [editor, 'Protokoll'] : [editor, 'Bearbeiten'];
         body = <PdfScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       } else if (view === 'durchsicht') {
-        if (!closed) {
+        if (kontrolle.status === 'abgeschlossen') title = 'Abschliessen und senden';
+        else if (!closed) {
+          // Wie im Prototyp ohne Zurück-Knopf: zurück nur über «Zurück zur Bearbeitung»
           title = 'Durchsicht und Unterschrift';
-          back = [editor, 'Protokoll'];
+          back = null;
         }
         body = <DurchsichtScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       } else if (view === 'sign-ing' || view === 'sign-unt') {
         title = 'Unterschrift';
-        back = [{ ...editor, view: 'durchsicht' }, 'Durchsicht'];
+        back = [{ ...editor, view: 'durchsicht' }, 'Protokoll'];
         body = <UnterschriftScreen key={view} wer={view === 'sign-ing' ? 'ing' : 'unt'} kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       } else body = <KontrolleScreen key={kontrolle.id} kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       break;

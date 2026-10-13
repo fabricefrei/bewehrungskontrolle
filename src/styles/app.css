@@ -1379,7 +1379,7 @@ textarea.input.big {
   gap: 6px;
   margin: -8px 0 -8px 4px;
   padding: 0 8px;
-  align-self: flex-start;
+  align-self: stretch;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -1773,4 +1773,159 @@ textarea.input.big {
 }
 .pdf-pages.zoom .pdf-page {
   max-width: none;
+}
+
+/* ---------- Einstellungen ---------- */
+
+.setting-link {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.sig-hinterlegt {
+  width: 240px;
+  height: 80px;
+  justify-content: center;
+  background: #f3f5fe;
+}
+.sig-hinterlegt img {
+  max-height: 68px;
+  max-width: 100%;
+}
+.logo-box {
+  height: 56px;
+  min-width: 100px;
+  max-width: 240px;
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  border-radius: var(--radius-md);
+  background: #f3f5fe;
+  color: #292b31;
+}
+.logo-box img {
+  max-height: 44px;
+  max-width: 100%;
+}
+.bl-fuss-bereich {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.3em;
+}
+.bl-folgeseite {
+  margin-top: 1.6em;
+}
+.bl-skizze {
+  display: block;
+  max-width: 100%;
+  max-height: 9em;
+  margin-top: 0.3em;
+  border: 0.75px solid #bbb;
+}
+.temp-step {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  background: var(--field-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+.drag-handle {
+  width: 44px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.block.dragging {
+  opacity: 0.4;
+}
+.drop-line {
+  height: 6px;
+  margin: -11px 0 5px;
+  border-radius: 3px;
+  background: var(--color-accent);
+}
+.add-baustein::after {
+  content: '';
+  flex: 1;
+  width: 520px;
+  max-width: 60vw;
+  height: 1px;
+  margin-left: 8px;
+  background: linear-gradient(to right, var(--color-divider), transparent);
+}
+.del-frage {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+}
+.bem-feld {
+  position: relative;
+}
+.bem-umschalter {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  display: flex;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--field-bg);
+}
+.bem-umschalter button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 20px;
+  cursor: pointer;
+}
+.bem-umschalter button + button {
+  border-left: 1px solid var(--color-divider);
+}
+.bem-umschalter button[aria-pressed='true'] {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+.mit-umschalter .bem-text {
+  padding-right: 104px;
+}
+.mit-umschalter .zf-tools {
+  padding-right: 104px;
+}
+fieldset.ed-blocks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }

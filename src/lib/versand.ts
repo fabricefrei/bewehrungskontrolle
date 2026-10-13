@@ -20,11 +20,9 @@ export function mailText(k: Kontrolle, p?: Projekt): string {
       : k.ergebnis === 'orange'
         ? 'Stichprobenartig kontrolliert mit Mängeln – ' + (MASSNAHMEN.find((m) => m.id === k.massnahme)?.label ?? '')
         : 'nicht beurteilt';
-  const pend = k.pendenzen.filter((x) => x.was.trim());
   return [
     k.bk,
     'Ergebnis: ' + erg,
-    ...(pend.length ? ['', 'Pendenzen:', ...pend.map((x, i) => `${i + 1}) ${x.was}${x.wer ? ' – ' + x.wer : ''}${x.bis ? ' – bis ' + fmtDatum(x.bis) : ''}`)] : []),
     '',
     'PDF im Anhang: ' + dateiName(k, p),
   ].join('\n');

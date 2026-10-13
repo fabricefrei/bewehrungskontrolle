@@ -9,12 +9,13 @@ import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { NeuesProjektDialog } from './NeuesProjektDialog';
 
-type Mode = null | 'sort' | 'del' | 'exp';
+type Mode = null | 'edit' | 'sort' | 'del' | 'exp';
 
 const HINTS: Record<Exclude<Mode, null>, string> = {
+  edit: 'Projekt antippen, um Name, Nummer, Unternehmer und Objekte zu bearbeiten.',
   sort: 'Mit den Pfeilen die Reihenfolge ändern.',
   del: 'Zu löschendes Projekt wählen. Seine Protokolle werden ebenfalls gelöscht.',
-  exp: 'Projekt wählen. Exportiert werden Projektdaten, Objekte und Poliere als Datei zum Teilen.',
+  exp: 'Projekt wählen. Exportiert werden Projektdaten, Objekte, Poliere und die Häufigen Mängel als Datei zum Teilen.',
 };
 
 export function ProjekteScreen() {
@@ -85,6 +86,10 @@ export function ProjekteScreen() {
                 <i className="ph ph-plus ph-i" aria-hidden />
                 Neues Projekt
               </button>
+              <button className="btn btn-secondary btn-48" onClick={() => (setMode('edit'), setMenu(false))}>
+                <i className="ph ph-pencil-simple ph-i" aria-hidden />
+                Bearbeiten
+              </button>
               <button className="btn btn-secondary btn-48" onClick={() => (setMode('sort'), setMenu(false))}>
                 <i className="ph ph-arrows-down-up ph-i" aria-hidden />
                 Anders anordnen
@@ -126,7 +131,7 @@ export function ProjekteScreen() {
             isFirst={i === 0}
             isLast={i === projekte.length - 1}
             confirmDel={confirmDel === p.id}
-            onOpen={() => navigate({ name: 'projekt', id: p.id })}
+            onOpen={() => navigate({ name: 'projekt', id: p.id, ...(mode === 'edit' ? { settings: true } : {}) })}
             onUp={() => move(i, -1)}
             onDown={() => move(i, 1)}
             onAskDel={() => setConfirmDel(p.id)}
@@ -161,7 +166,7 @@ function ProjektKarte(props: {
 }) {
   const { p, kontrollen, mode } = props;
   const done = kontrollen.filter((k) => k.status === 'abgeschlossen');
-  const drafts = kontrollen.filter((k) => k.status !== 'abgeschlossen');
+  const drafts = kontrollen.filter((k) => k.status === 'entwurf' || k.status === 'vorbereitet');
   const unsent = done.filter((k) => !k.sentAt).length;
   const last = kontrollen
     .map((k) => k.datum)
@@ -171,14 +176,14 @@ function ProjektKarte(props: {
 
   return (
     <div className="card-row">
-      <button className="card-main" onClick={mode ? undefined : props.onOpen} style={{ cursor: mode ? 'default' : 'pointer' }}>
+      <button className="card-main" onClick={mode && mode !== 'edit' ? undefined : props.onOpen} style={{ cursor: mode && mode !== 'edit' ? 'default' : 'pointer' }}>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
           <span className="muted" style={{ fontSize: 14 }}>
             {[p.nr, p.unt].filter(Boolean).join(' · ')}
           </span>
           <span style={{ fontSize: 21, fontWeight: 500, lineHeight: 1.25 }}>{p.name}</span>
           <span className="muted small">
-            {done.length} {done.length === 1 ? 'Kontrolle' : 'Kontrollen'}
+            {done.length} abgeschlossen
             {last ? ' · zuletzt ' + fmtDatum(last) : ''}
           </span>
         </span>
@@ -193,6 +198,7 @@ function ProjektKarte(props: {
       </button>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {!mode && <i className="ph ph-caret-right muted" style={{ fontSize: 22, width: 28 }} aria-hidden />}
+        {mode === 'edit' && <i className="ph ph-pencil-simple muted" style={{ fontSize: 22, width: 28 }} aria-hidden />}
         {mode === 'sort' && (
           <>
             <button className="btn btn-secondary btn-sq" aria-label="Nach oben" disabled={props.isFirst} onClick={props.onUp}>

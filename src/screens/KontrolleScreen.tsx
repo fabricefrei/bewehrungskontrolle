@@ -1,38 +1,39 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { db, uid } from '../data/db';
+import { db, neueRevision, uid } from '../data/db';
 import { TOTAL_PUNKTE } from '../data/catalog';
-import { STAND_SYM, alleOk, blockStand, bloeckeOf, geprueft, hatMangel, moveBlock, offenePunkte, projektSummary, toCfg, zeitSummary, BAUSTEINE, bausteinEinfuegen, type BlockTyp, type EditorBlock } from '../data/editor';
+import {
+  BAUSTEINE,
+  STAND_SYM,
+  alleOk,
+  bausteinEinfuegen,
+  bemSummary,
+  blockStand,
+  bloeckeOf,
+  geprueft,
+  hatMangel,
+  moveBlock,
+  offenePunkte,
+  projektSummary,
+  toCfg,
+  unterschrieben,
+  zeitSummary,
+  type BlockTyp,
+  type EditorBlock,
+} from '../data/editor';
 import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
-import { useHandy } from '../ui/handy';
-import {
-  AblageBlock,
-  BemBlock,
-  CheckBlock,
-  ErgBlock,
-  HinweisBlock,
-  ProjektBlock,
-  VisumBlock,
-  ZeitBlock,
-  FreitextBaustein,
-  SkizzeBaustein,
-  FotosBaustein,
-  type BausteinProps,
-  type BlockProps,
-  type Upd,
-} from './kontrolle/Bloecke';
+import { BemBlock, CheckBlock, ErgBlock, FotosBaustein, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
 
-// Protokoll-Editor. Vorlage: Screen «editor» im Prototyp.
+// Protokoll-Editor. Vorlage: Screen «editor» im Prototyp, Designentscheidungen «Protokoll-Editor».
+// Einspaltig, in Blöcke gegliedert. Hinweistext, Visum und Ablage erscheinen nur in Vorschau und PDF.
 // Der Editor arbeitet auf einer lokalen Kopie und speichert verzögert in die Datenbank,
 // damit beim Tippen nichts verloren geht und der Cursor nicht springt.
 
 /** Lokale Kopie der Kontrolle, die verzögert gespeichert wird */
-function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Upd, () => Promise<unknown>] {
+function useAutosave(initial: Kontrolle): [Kontrolle, Upd, () => Promise<unknown>] {
   const [k, setK] = useState(initial);
   const current = useRef(initial);
-  const onUnsignedRef = useRef(onUnsigned);
-  onUnsignedRef.current = onUnsigned;
   const pending = useRef<Kontrolle | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -47,18 +48,13 @@ function useAutosave(initial: Kontrolle, onUnsigned: () => void): [Kontrolle, Up
   const upd = useCallback<Upd>(
     (patch) => {
       const cur = current.current;
+      // Ein unterschriebener Entwurf wird nicht verändert: bearbeitet wird eine neue Revision
+      if (unterschrieben(cur)) return;
       const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
       if (next.status === 'vorbereitet') next.status = 'entwurf';
-      // Unterschriften gelten für den unterschriebenen Inhalt: jede Änderung entfernt sie
-      const unsigned = !!(next.ing || next.unt);
-      if (unsigned) {
-        next.ing = undefined;
-        next.unt = undefined;
-      }
       current.current = next;
       pending.current = next;
       setK(next);
-      if (unsigned) onUnsignedRef.current();
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 400);
     },
@@ -90,17 +86,59 @@ const BODY: Record<BlockTyp, (p: BausteinProps) => React.ReactNode> = {
   fotos: FotosBaustein,
 };
 
+/** Ziehen am Griff ⠿: Zielposition aus der Zeigerhöhe bestimmen */
+function useDrag(scroller: React.RefObject<HTMLDivElement | null>, onDrop: (id: string, vor: string | null) => void) {
+  const [drag, setDrag] = useState<{ id: string; vor: string | null } | null>(null);
+  const start = (id: string) => (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* nicht kritisch */
+    }
+    let vor: string | null = null;
+    setDrag({ id, vor: null });
+    const ziel = (y: number) => {
+      const sc = scroller.current;
+      if (!sc) return null;
+      // Am Rand automatisch scrollen
+      const r = sc.getBoundingClientRect();
+      if (y < r.top + 60) sc.scrollTop -= 12;
+      else if (y > r.bottom - 60) sc.scrollTop += 12;
+      const blocks = [...sc.querySelectorAll<HTMLElement>('[data-block]')];
+      for (const b of blocks) {
+        const br = b.getBoundingClientRect();
+        if (y < br.top + br.height / 2) return b.dataset.block ?? null;
+      }
+      return null; // ans Ende
+    };
+    const move = (ev: PointerEvent) => {
+      vor = ziel(ev.clientY);
+      setDrag({ id, vor });
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      setDrag(null);
+      if (vor !== id) onDrop(id, vor);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  return { drag, start };
+}
+
 export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
-  const [k, upd, flush] = useAutosave(kontrolle, () => toast('Unterschriften entfernt, weil das Protokoll geändert wurde'));
-  const signiert = !!(k.ing || k.unt);
-  // Am Handy ist für eine feste Sprungliste kein Platz: «geteilt» wird dort einspaltig
-  const handy = useHandy();
-  const gewaehlt = settings.layout ?? 'einspaltig';
-  const layout = handy && gewaehlt === 'geteilt' ? 'einspaltig' : gewaehlt;
+  const [k, upd, flush] = useAutosave(kontrolle);
+  const signiert = unterschrieben(k);
   const [navOpen, setNavOpen] = useState(false);
-  const [focusIdx, setFocusIdx] = useState(0);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim() }));
+  // Projektdaten und Kontrollbemerkungen sind standardmässig zugeklappt
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim(), bem: true }));
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
@@ -110,10 +148,16 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
 
   const bloecke = bloeckeOf(k);
   const sichtbar = bloecke.filter((b) => !b.hidden);
-  const fi = Math.min(focusIdx, sichtbar.length - 1);
   const checked = geprueft(k);
   const props: BlockProps = { k, p: projekt, settings, upd };
   const setBloecke = (bl: EditorBlock[]) => upd({ bloecke: toCfg(bl) });
+  const { drag, start } = useDrag(scroller, (id, vor) => {
+    const rest = bloecke.filter((b) => b.id !== id);
+    const b = bloecke.find((x) => x.id === id)!;
+    const i = vor ? rest.findIndex((x) => x.id === vor) : rest.length;
+    rest.splice(i < 0 ? rest.length : i, 0, b);
+    setBloecke(rest);
+  });
 
   // Nach dem Rendern zum gewünschten Block scrollen (er kann eben erst aufgeklappt worden sein)
   useEffect(() => {
@@ -123,12 +167,10 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   }, [jump]);
 
   const jumpTo = (id: string) => {
-    const bl = bloecke.map((b) => (b.id === id ? { ...b, hidden: false } : b));
-    if (bloecke.some((b) => b.id === id && b.hidden)) setBloecke(bl);
+    if (bloecke.some((b) => b.id === id && b.hidden)) setBloecke(bloecke.map((b) => (b.id === id ? { ...b, hidden: false } : b)));
     setCollapsed((c) => ({ ...c, [id]: false }));
-    if (layout === 'fokus') setFocusIdx(Math.max(0, bl.filter((b) => !b.hidden).findIndex((b) => b.id === id)));
-    else setJump({ id });
-    if (layout === 'einspaltig') setNavOpen(false);
+    setJump({ id });
+    setNavOpen(false);
   };
 
   const einfuegen = (typ: BausteinTyp) => {
@@ -151,7 +193,6 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     setMenuFor(null);
     toast('«' + b.titel + '» gelöscht', () => upd(old));
   };
-
   const hide = (b: EditorBlock) => {
     const old = k.bloecke;
     setBloecke(bloecke.map((x) => (x.id === b.id ? { ...x, hidden: true } : x)));
@@ -165,19 +206,19 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     await flush();
     navigate({ name: 'kontrolle', id: k.id, view });
   };
-  const zurDurchsicht = () => wechsle('durchsicht');
-  const showNav = layout === 'geteilt' || (layout === 'einspaltig' && navOpen);
-  const shown = layout === 'fokus' ? sichtbar.slice(fi, fi + 1) : sichtbar;
+  const neueVersion = async () => {
+    const rev = await neueRevision(k);
+    toast('Unterschriebene Version «' + k.bk + '» gespeichert');
+    navigate({ name: 'kontrolle', id: rev.id }, true);
+  };
 
   return (
     <div className="ed">
       <div className="ed-bar">
-        {layout === 'einspaltig' && (
-          <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Blöcke" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
-            <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
-            <span className="nur-gross">Blöcke</span>
-          </button>
-        )}
+        <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Blöcke" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
+          <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
+          <span className="nur-gross">Blöcke</span>
+        </button>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             <strong>{projekt?.name}</strong> · {projekt?.objOn && k.objekt ? k.objekt + ' · ' : ''}
@@ -197,37 +238,17 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
       {signiert && (
         <div className="hint-bar" style={{ margin: 0, borderRadius: 0, borderWidth: '0 0 var(--bw)' }}>
           <i className="ph ph-signature" style={{ fontSize: 22 }} aria-hidden />
-          <span style={{ flex: 1 }}>Das Protokoll ist bereits unterschrieben. Jede Änderung entfernt die Unterschriften.</span>
-          <button className="btn btn-ghost btn-48" onClick={zurDurchsicht}>
-            Zur Durchsicht
+          <span style={{ flex: 1 }}>Unterschrieben. Zum Ändern wird eine neue Version ohne Unterschriften angelegt; die unterschriebene bleibt gespeichert.</span>
+          <button className="btn btn-primary btn-48" onClick={neueVersion}>
+            Neue Version bearbeiten
           </button>
         </div>
       )}
 
-      {layout === 'fokus' && (
-        <div className="strip" style={{ gridTemplateColumns: `repeat(${sichtbar.length}, minmax(0, 1fr))` }}>
-          {sichtbar.map((b, i) => {
-            const st = blockStand(b, k, projekt);
-            return (
-              <button
-                key={b.id}
-                title={b.titel}
-                aria-current={i === fi ? 'step' : undefined}
-                onClick={() => setFocusIdx(i)}
-                style={{ background: st === 'voll' ? 'var(--ok-bg)' : st === 'teil' ? 'var(--warn-bg)' : 'transparent' }}
-              >
-                <span style={{ fontSize: 13 }}>{i + 1}</span>
-                <span className="strip-title">{b.titel}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       <div className="ed-main">
-        {layout === 'einspaltig' && navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} />}
-        {showNav && (
-          <nav aria-label="Sprungliste" className={'jump' + (layout === 'geteilt' ? ' docked' : '')}>
+        {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} />}
+        {navOpen && (
+          <nav aria-label="Sprungliste" className="jump">
             <div className="caps muted" style={{ padding: '14px 16px 8px' }}>
               Blöcke
             </div>
@@ -258,169 +279,151 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         )}
 
         <div ref={scroller} className="ed-scroll" data-editor-scroller>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
-            {shown.map((b) => {
+          <fieldset className="ed-blocks" disabled={signiert} style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
+            {sichtbar.map((b) => {
               const i = bloecke.indexOf(b);
               const st = blockStand(b, k, projekt);
-              const isCollapsed = layout !== 'fokus' && !!collapsed[b.id];
-              const summary = b.id === 'projekt' ? projektSummary(k, projekt) : b.id === 'zeit' ? zeitSummary(k) : '';
+              const isCollapsed = !!collapsed[b.id];
+              const summary = b.id === 'projekt' ? projektSummary(k, projekt) : b.id === 'zeit' ? zeitSummary(k) : b.id === 'bem' ? bemSummary(k) : '';
               const Body = BODY[b.typ];
+              const toggle = () => setCollapsed((c) => ({ ...c, [b.id]: !isCollapsed }));
               return (
                 <Fragment key={b.id}>
-                  <section data-block={b.id} className="block" aria-label={b.titel}>
-                  <div className="block-head" onClick={() => setCollapsed((c) => ({ ...c, [b.id]: !isCollapsed }))}>
-                    <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingLeft: 16 }}>
-                      {renaming === b.id ? (
-                        <input
-                          className="input"
-                          autoFocus
-                          aria-label="Titel des Blocks"
-                          defaultValue={b.titel}
-                          onClick={(e) => e.stopPropagation()}
-                          onBlur={(e) => {
-                            setBloecke(bloecke.map((x) => (x.id === b.id ? { ...x, titel: e.target.value } : x)));
-                            setRenaming(null);
-                          }}
-                          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                          style={{ maxWidth: 380, minHeight: 44, fontSize: 18, background: 'var(--field-bg)' }}
-                        />
-                      ) : (
-                        <h2 className="block-title">{b.titel}</h2>
-                      )}
-                      {b.pflicht && <span className="badge">Pflicht</span>}
-                    </div>
-                    {st && b.id !== 'zeit' && (
-                      <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', color: STAND_SYM[st][2], paddingRight: 4 }}>
-                        <span title={STAND_SYM[st][1]}>{STAND_SYM[st][0]}</span> <span className="nur-gross">{STAND_SYM[st][1]}</span>
+                  {drag && drag.vor === b.id && drag.id !== b.id && <div className="drop-line" />}
+                  <section data-block={b.id} className={'block' + (drag?.id === b.id ? ' dragging' : '')} aria-label={b.titel}>
+                    {/* Ein Tipp irgendwo auf die Kopfleiste klappt auf oder zu – ausser auf Griff und Menü */}
+                    <div className="block-head" onClick={toggle}>
+                      <span className="drag-handle" title="Ziehen zum Verschieben" aria-label={'«' + b.titel + '» verschieben'} role="button" onPointerDown={signiert ? undefined : start(b.id)} onClick={(e) => e.stopPropagation()}>
+                        ⠿
                       </span>
-                    )}
-                    {b.id === 'check' && !hatMangel(k) && checked < TOTAL_PUNKTE && (
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        {renaming === b.id ? (
+                          <input
+                            className="input"
+                            autoFocus
+                            aria-label="Titel des Blocks"
+                            defaultValue={b.titel}
+                            onClick={(e) => e.stopPropagation()}
+                            onBlur={(e) => {
+                              setBloecke(bloecke.map((x) => (x.id === b.id ? { ...x, titel: e.target.value } : x)));
+                              setRenaming(null);
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                            style={{ maxWidth: 380, minHeight: 44, fontSize: 18, background: 'var(--field-bg)' }}
+                          />
+                        ) : (
+                          <h2 className="block-title">{b.titel}</h2>
+                        )}
+                        {b.pflicht && <span className="badge">Pflicht</span>}
+                      </div>
+                      {st && b.id !== 'zeit' && (
+                        <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', color: STAND_SYM[st][2], paddingRight: 4 }}>
+                          <span title={STAND_SYM[st][1]}>{STAND_SYM[st][0]}</span> <span className="nur-gross">{STAND_SYM[st][1]}</span>
+                        </span>
+                      )}
+                      {b.id === 'check' && !hatMangel(k) && checked < TOTAL_PUNKTE && (
+                        <button
+                          className="btn btn-secondary"
+                          title="Alle offenen Prüfpunkte als kontrolliert markieren"
+                          style={{ height: 44, gap: 6, padding: '0 14px', fontSize: 15 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            upd(alleOk);
+                          }}
+                        >
+                          <i className="ph ph-checks" style={{ fontSize: 18 }} aria-hidden />
+                          Alles i.O.
+                        </button>
+                      )}
+                      <span className="icon-btn" aria-hidden>
+                        <i className={'ph ' + (isCollapsed ? 'ph-caret-down' : 'ph-caret-up')} style={{ fontSize: 22 }} />
+                      </span>
                       <button
-                        className="btn btn-secondary"
-                        title="Alle offenen Prüfpunkte als kontrolliert markieren"
-                        style={{ height: 44, gap: 6, padding: '0 14px', fontSize: 15 }}
+                        className="icon-btn"
+                        aria-label="Block-Menü"
+                        aria-expanded={menuFor === b.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          upd(alleOk);
+                          setMenuFor(menuFor === b.id ? null : b.id);
                         }}
+                        style={{ fontSize: 24 }}
                       >
-                        <i className="ph ph-checks" style={{ fontSize: 18 }} aria-hidden />
-                        Alles i.O.
+                        ⋯
                       </button>
-                    )}
-                    {layout !== 'fokus' && (
-                      <button className="icon-btn" aria-label={isCollapsed ? 'Aufklappen' : 'Zuklappen'} aria-expanded={!isCollapsed}>
-                        <i className={'ph ' + (isCollapsed ? 'ph-caret-down' : 'ph-caret-up')} style={{ fontSize: 22 }} aria-hidden />
-                      </button>
-                    )}
-                    <button
-                      className="icon-btn"
-                      aria-label="Block-Menü"
-                      aria-expanded={menuFor === b.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuFor(menuFor === b.id ? null : b.id);
-                      }}
-                      style={{ fontSize: 24 }}
-                    >
-                      ⋯
-                    </button>
-                  </div>
-                  {menuFor === b.id && (
-                    <div className="block-menu">
-                      <button className="btn btn-secondary btn-48" disabled={i === 0} onClick={() => setBloecke(moveBlock(bloecke, b.id, -1))}>
-                        <i className="ph ph-arrow-up" aria-hidden /> Nach oben
-                      </button>
-                      <button className="btn btn-secondary btn-48" disabled={i === bloecke.length - 1} onClick={() => setBloecke(moveBlock(bloecke, b.id, 1))}>
-                        <i className="ph ph-arrow-down" aria-hidden /> Nach unten
-                      </button>
-                      <button
-                        className="btn btn-secondary btn-48"
-                        onClick={() => {
-                          setRenaming(b.id);
-                          setMenuFor(null);
-                        }}
-                      >
-                        Titel ändern
-                      </button>
-                      {!b.pflicht && (
-                        <button className="btn btn-secondary btn-48" onClick={() => hide(b)}>
-                          Ausblenden
-                        </button>
-                      )}
-                      {b.baustein && b.typ !== 'fotos' && (
-                        <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
-                          Duplizieren
-                        </button>
-                      )}
-                      {b.baustein && (
-                        <button className="btn btn-secondary btn-48 btn-danger" onClick={() => loeschen(b)}>
-                          Löschen
-                        </button>
-                      )}
                     </div>
-                  )}
-                  {isCollapsed ? (
-                    <button className="block-summary" onClick={() => setCollapsed((c) => ({ ...c, [b.id]: false }))}>
-                      <span className="muted" style={{ flex: 1, minWidth: 0, fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {summary || 'Zugeklappt'}
-                      </span>
-                      <span style={{ fontSize: 15, color: 'var(--color-accent)' }}>Bearbeiten</span>
-                    </button>
-                  ) : (
-                    <div className="block-body">
-                      <Body {...props} id={b.id} />
-                    </div>
-                  )}
+                    {menuFor === b.id && (
+                      <div className="block-menu">
+                        {!b.pflicht && (
+                          <button className="btn btn-secondary btn-48" onClick={() => hide(b)}>
+                            Ausblenden
+                          </button>
+                        )}
+                        {b.baustein && b.typ !== 'fotos' && (
+                          <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
+                            Duplizieren
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-secondary btn-48"
+                          onClick={() => {
+                            setRenaming(b.id);
+                            setMenuFor(null);
+                          }}
+                        >
+                          Titel ändern
+                        </button>
+                        {b.baustein && (
+                          <button className="btn btn-secondary btn-48 btn-danger" onClick={() => loeschen(b)}>
+                            Löschen
+                          </button>
+                        )}
+                        <button className="btn btn-secondary btn-48" aria-label="Nach oben" title="Nach oben" disabled={i === 0} onClick={() => setBloecke(moveBlock(bloecke, b.id, -1))}>
+                          <i className="ph ph-arrow-up" aria-hidden />
+                        </button>
+                        <button className="btn btn-secondary btn-48" aria-label="Nach unten" title="Nach unten" disabled={i === bloecke.length - 1} onClick={() => setBloecke(moveBlock(bloecke, b.id, 1))}>
+                          <i className="ph ph-arrow-down" aria-hidden />
+                        </button>
+                      </div>
+                    )}
+                    {isCollapsed ? (
+                      <button type="button" className="block-summary" onClick={toggle}>
+                        <span className="muted" style={{ flex: 1, minWidth: 0, fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {summary || 'Zugeklappt'}
+                        </span>
+                        <span style={{ fontSize: 15, color: 'var(--color-accent)' }}>Bearbeiten</span>
+                      </button>
+                    ) : (
+                      <div className="block-body">
+                        <Body {...props} id={b.id} />
+                      </div>
+                    )}
                   </section>
-                  {layout !== 'fokus' && (
-                    <button className="add-baustein" onClick={() => setInsertAt(b.id)}>
-                      <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>Baustein
-                    </button>
-                  )}
+                  <button type="button" className="add-baustein" onClick={() => setInsertAt(b.id)}>
+                    <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>Baustein
+                  </button>
                 </Fragment>
               );
             })}
-
-            {layout !== 'fokus' && (
-              <>
-                <FixedBlock titel="Hinweistext">
-                  <HinweisBlock settings={settings} />
-                </FixedBlock>
-                <FixedBlock titel="Visum">
-                  <VisumBlock {...props} />
-                </FixedBlock>
-                <FixedBlock titel="Ablage">
-                  <AblageBlock />
-                </FixedBlock>
-              </>
-            )}
-          </div>
+            {drag && drag.vor === null && <div className="drop-line" />}
+          </fieldset>
         </div>
       </div>
 
       <div className="ed-foot">
-        {layout === 'fokus' && (
-          <>
-            <button className="btn btn-secondary" disabled={fi === 0} onClick={() => setFocusIdx(Math.max(0, fi - 1))} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
-              ‹ Zurück
-            </button>
-            <button className="btn btn-secondary" disabled={fi >= sichtbar.length - 1} onClick={() => setFocusIdx(Math.min(sichtbar.length - 1, fi + 1))} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
-              Weiter ›
-            </button>
-            <span className="muted nur-gross" style={{ fontSize: 15 }}>
-              Block {fi + 1} von {sichtbar.length}
-            </span>
-          </>
-        )}
         <div className="foot-spacer" style={{ flex: 1 }} />
         <button className="btn btn-secondary" onClick={() => wechsle('pdf')} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
           Vorschau
         </button>
-        <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-          <span className="nur-gross">Protokoll abschliessen</span>
-          <span className="nur-handy">Abschliessen</span>
-        </button>
+        {signiert ? (
+          <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            Zur Durchsicht
+          </button>
+        ) : (
+          <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            <span className="nur-gross">Protokoll abschliessen</span>
+            <span className="nur-handy">Abschliessen</span>
+          </button>
+        )}
       </div>
 
       {insertAt && (
@@ -440,7 +443,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
               ))}
             </div>
             <div className="muted" style={{ fontSize: 14 }}>
-              Gilt nur für dieses Protokoll. Erscheint im PDF nach den Kontrollbemerkungen.
+              Gilt nur für dieses Protokoll. Freitext und Skizzen erscheinen im PDF nach den Kontrollbemerkungen, Fotos auf den Folgeseiten.
             </div>
             <button className="btn btn-secondary" onClick={() => setInsertAt(null)} style={{ height: 52, alignSelf: 'flex-start', padding: '0 20px', fontSize: 17 }}>
               Abbrechen
@@ -486,10 +489,10 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
               </div>
             )}
             <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Das Protokoll öffnet sich in der Durchsicht. Dort geht ihr die Punkte gemeinsam durch und unterschreibt in den vorgesehenen Feldern.
+              Das Protokoll öffnet sich in der Vorschau. Dort geht ihr die Punkte gemeinsam durch und unterschreibt in den vorgesehenen Feldern.
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" onClick={zurDurchsicht} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
                 {offen.length ? 'Trotzdem zur Unterschrift' : 'Zur Unterschrift'}
               </button>
               <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
@@ -500,19 +503,5 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         </div>
       )}
     </div>
-  );
-}
-
-function FixedBlock({ titel, children }: { titel: string; children: React.ReactNode }) {
-  return (
-    <section className="block" aria-label={titel}>
-      <div className="block-head" style={{ cursor: 'default', minHeight: 60 }}>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, paddingLeft: 16 }}>
-          <h2 className="block-title">{titel}</h2>
-          <span className="badge">fix</span>
-        </div>
-      </div>
-      <div className="block-body">{children}</div>
-    </section>
   );
 }

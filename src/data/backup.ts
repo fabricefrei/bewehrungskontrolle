@@ -10,6 +10,7 @@ interface BackupFile {
   projekte: Projekt[];
   kontrollen: Kontrolle[];
   settings?: Settings;
+  maengel?: Record<string, string[]>; // Projekt-Export: Häufige Mängel, werden beim Import ergänzt
 }
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -26,8 +27,10 @@ export async function exportAll(): Promise<File> {
   return new File([JSON.stringify(data, null, 2)], `baukontrolle-sicherung-${stamp()}.json`, { type: 'application/json' });
 }
 
+/** Projekt als Datei: Projektdaten, Objekte, Poliere und die Häufigen Mängel (Designentscheid) */
 export async function exportProjekt(p: Projekt): Promise<File> {
-  const data: BackupFile = { app: 'baukontrolle', version: 1, exportedAt: new Date().toISOString(), projekte: [p], kontrollen: [] };
+  const maengel = (await db.settings.get('settings'))?.maengel;
+  const data: BackupFile = { app: 'baukontrolle', version: 1, exportedAt: new Date().toISOString(), projekte: [p], kontrollen: [], maengel };
   return new File([JSON.stringify(data, null, 2)], `projekt-${p.kurz || p.nr}.json`, { type: 'application/json' });
 }
 
@@ -39,6 +42,15 @@ export async function importFile(file: File): Promise<{ projekte: number; kontro
     if (data.projekte?.length) await db.projekte.bulkPut(data.projekte);
     if (data.kontrollen?.length) await db.kontrollen.bulkPut(data.kontrollen);
     if (data.settings) await db.settings.put(data.settings);
+    else if (data.maengel) {
+      // Häufige Mängel aus einem Projekt-Export ergänzen, ohne eigene zu verlieren
+      const cur = await db.settings.get('settings');
+      if (cur) {
+        const m = { ...cur.maengel };
+        for (const [id, liste] of Object.entries(data.maengel)) m[id] = [...new Set([...(m[id] ?? []), ...liste])];
+        await db.settings.put({ ...cur, maengel: m });
+      }
+    }
   });
   return { projekte: data.projekte?.length ?? 0, kontrollen: data.kontrollen?.length ?? 0 };
 }
