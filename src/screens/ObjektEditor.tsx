@@ -55,7 +55,7 @@ export function ObjektEditor({ value, onChange }: { value: ObjektConfig; onChang
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="muted" style={{ fontSize: 13 }}>
-            Poliere (unterschreiben die Protokolle)
+            Polier (unterschreibt die Protokolle)
           </span>
           {objekte.map((o, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,420px) 48px', gap: 10, alignItems: 'center' }}>
@@ -65,9 +65,17 @@ export function ObjektEditor({ value, onChange }: { value: ObjektConfig; onChang
               </button>
             </div>
           ))}
-          <button className="btn btn-secondary btn-48" style={{ alignSelf: 'flex-start', padding: '0 16px' }} onClick={add}>
-            + Polier
-          </button>
+          {/* Ohne Objekte unterschreibt ein Polier (keine Auswahl beim Unterschreiben): mehrere gehören zu Objekten */}
+          {objekte.length === 0 && (
+            <button className="btn btn-secondary btn-48" style={{ alignSelf: 'flex-start', padding: '0 16px' }} onClick={add}>
+              + Polier
+            </button>
+          )}
+          {objekte.filter((o) => o.polier.trim()).length > 1 && (
+            <span className="muted" style={{ fontSize: 14 }}>
+              Verwendet wird der erste Polier. Für mehrere Poliere «Objekte im Protokoll» einschalten: jedes Objekt hat dann seinen Polier.
+            </span>
+          )}
         </div>
       )}
     </>

@@ -298,7 +298,10 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
     const bw = [W * 0.34, W * 0.66];
     const tw = bw[1] - 2 * PAD;
     const einzug = L.reg.widthOfTextAtSize('•  ', SIZE);
-    const kopf = async () => row(L, bw, [{ runs: [{ text: 'Bauteil / Position', bold: true }], fill: HEAD_BG }, { runs: [{ text: 'Bemerkung', bold: true }], fill: HEAD_BG }]);
+    const kopfZellen: Cell[] = [{ runs: [{ text: 'Bauteil / Position', bold: true }], fill: HEAD_BG }, { runs: [{ text: 'Bemerkung', bold: true }], fill: HEAD_BG }];
+    const kopf = async () => row(L, bw, kopfZellen);
+    // Platz für eine Zeile auf einer frischen Seite (unter dem Tabellenkopf)
+    const seitenH = A4[1] - M.t - M.b - rowHoehe(L, bw, kopfZellen);
     await kopf();
     for (const r of bem) {
       const plan = await Promise.all(
@@ -312,6 +315,58 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
       );
       const ABSTAND = 3;
       const inhaltH = plan.reduce((n, p) => n + p.h, 0) + ABSTAND * (plan.length - 1);
+      const rand = 2 * PAD - 2;
+      if (inhaltH + rand > seitenH) {
+        // Die Zeile ist höher als eine Seite (sehr langer Text, viele Skizzen): in Textzeilen und Bilder zerlegen
+        // und über mehrere Seiten führen, statt über den Seitenrand zu laufen.
+        const stuecke: { h: number; draw: (x: number, y: number) => void | Promise<void> }[] = [];
+        plan.forEach((pl, pi) => {
+          pl.lines.forEach((line, li) =>
+            stuecke.push({
+              h: LH,
+              draw: (x, y) => {
+                if (li === 0 && pl.t.punkt) L.text('•', x + PAD, y - SIZE);
+                L.drawRuns([line], x + PAD + pl.ein, y);
+              },
+            }),
+          );
+          if (pl.ih)
+            stuecke.push({
+              h: pl.ih + 2,
+              draw: async (x, y) => {
+                await bildEinpassen(L, pl.t.bild!, x + PAD + pl.ein, y - 2, tw - pl.ein, pl.ih);
+              },
+            });
+          if (pi < plan.length - 1) stuecke.push({ h: ABSTAND, draw: () => {} });
+        });
+        let i = 0;
+        while (i < stuecke.length) {
+          let frei = L.y - M.b - rand;
+          if (frei < Math.max(3 * LH, stuecke[i].h)) {
+            L.newPage();
+            await kopf();
+            frei = L.y - M.b - rand;
+          }
+          const von = i;
+          let h = 0;
+          while (i < stuecke.length && (i === von || h + stuecke[i].h <= frei)) h += stuecke[i++].h;
+          const teil = stuecke.slice(von, i);
+          await row(L, bw, [
+            { runs: [von === 0 ? { text: r.pos } : { text: '(Fortsetzung)', color: GREY }] },
+            {
+              minH: h + rand,
+              draw: async (x, yTop) => {
+                let y = yTop - PAD + 1.5;
+                for (const s of teil) {
+                  await s.draw(x, y);
+                  y -= s.h;
+                }
+              },
+            },
+          ]);
+        }
+        continue;
+      }
       await row(
         L,
         bw,
@@ -401,7 +456,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
     [{ runs: [{ text: 'Kontrolle durch:', bold: true }] }, { runs: [{ text: ingUnterzeichner(k) || '–' }, { text: zeitTxt(k.ing?.at), color: GREY }] }, { runs: [{ text: 'Visum:', bold: true }] }, sig(k.ing?.img)],
     [
       { runs: [{ text: 'Unternehmer:', bold: true }] },
-      { runs: [{ text: [untUnterzeichner(k), p?.unt].filter(Boolean).join(', ') || '–' }, { text: zeitTxt(k.unt?.at), color: GREY }] },
+      { runs: [{ text: [untUnterzeichner(k, p), p?.unt].filter(Boolean).join(', ') || '–' }, { text: zeitTxt(k.unt?.at), color: GREY }] },
       { runs: [{ text: 'Visum:', bold: true }] },
       sig(k.unt?.img, untSt && untSt !== 'signed' ? UNT_TXT[untSt] : undefined),
     ],

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import type { Kontrolle, Projekt } from '../data/model';
 import { erzeugePdf, pdfText, umbrechen } from './protokoll';
@@ -31,6 +31,14 @@ const k: Kontrolle = {
 const p: Projekt = { id: 'p', nr: 'P1002', name: 'Lindenareal 3', kurz: '', unt: 'ARGE Muster Bau AG', planOn: true, objOn: true, objekte: [], sort: 0, createdAt: 0 };
 const firma = { firma: 'Muster Ingenieure AG', adresse: 'Musterstrasse 1, CH-3000 Bern', hinweis: 'Beispieltext für den Haftungshinweis.' };
 
+/** Inhalt einer Seite als Text der Zeichenbefehle (Wörter stehen als Hex-Zeichenketten darin) */
+function seitenInhalt(doc: PDFDocument, i: number): string {
+  const c = doc.getPage(i).node.Contents();
+  const streams = c instanceof PDFArray ? c.asArray().map((r) => doc.context.lookup(r)) : [c];
+  return streams.map((s) => new TextDecoder('latin1').decode(decodePDFRawStream(s as PDFRawStream).decode())).join('\n');
+}
+const hex = (t: string) => [...t].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').toUpperCase();
+
 describe('PDF', () => {
   it('ersetzt Zeichen, die Helvetica nicht kennt', () => {
     expect(pdfText('Überdeckung «30 mm» – ok ✓ 😬 °C')).toBe('Überdeckung «30 mm» – ok v  °C');
@@ -54,6 +62,16 @@ describe('PDF', () => {
     const lang = { ...k, zeilen: Array.from({ length: 40 }, (_, i) => ({ id: String(i), pos: 'Achse ' + i, text: 'Bemerkung mit etwas mehr Text, damit die Zeile umbricht. '.repeat(3) })) };
     const doc = await PDFDocument.load(await erzeugePdf(lang, p, firma));
     expect(doc.getPageCount()).toBeGreaterThan(2);
+  });
+  it('führt eine Bemerkung, die höher ist als eine Seite, über mehrere Seiten (nichts wird abgeschnitten)', async () => {
+    const text = Array.from({ length: 150 }, (_, i) => `Marke${i + 1}x Bewehrung kontrolliert`).join('\n');
+    const doc = await PDFDocument.load(await erzeugePdf({ ...k, punkte: {}, bemerkungen: {}, zeilen: [{ id: 'z', pos: 'Feld C', text }] }, p, firma));
+    const seiten = Array.from({ length: doc.getPageCount() }, (_, i) => seitenInhalt(doc, i));
+    expect(seiten.length).toBeGreaterThanOrEqual(3);
+    // Die Zeile beginnt auf Seite 1 (nicht erst nach einer fast leeren Seite) und jede Zeile steht genau einmal im PDF
+    expect(seiten[0]).toContain(hex('Marke1x'));
+    for (let i = 1; i <= 150; i++) expect(seiten.filter((s) => s.includes(hex(`Marke${i}x`))).length, 'Zeile ' + i).toBe(1);
+    expect(seiten[1]).toContain(hex('(Fortsetzung)'));
   });
   it('mehrere Anmerkungen mit Skizze und angefügter Freitext bleiben auf einer Seite (keine Fotos, keine Checkliste)', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

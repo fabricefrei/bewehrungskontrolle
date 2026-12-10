@@ -30,16 +30,17 @@ export const komprimieren = (b: Blob) => verkleinernBlob(b, 2000, 2000, 'image/j
 const endung = (typ: string) => ({ 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' })[typ] ?? 'jpg';
 const nr = (i: number, n: number) => String(i + 1).padStart(Math.max(2, String(n).length), '0');
 
-/** Fotos heissen wie das Protokoll, ohne Datum, durchnummeriert: «Linden_Haus 8_Decke 1.OG_01.jpg» */
-export async function fotoDateien(fotos: FotoDatei[], k: Kontrolle, p: Projekt | undefined, original: boolean): Promise<File[]> {
+/**
+ * Fotos heissen wie das Protokoll, ohne Datum, durchnummeriert: «Linden_Haus 8_Decke 1.OG_01.jpg».
+ * «komprimiert»: bereits verkleinerte Bilder nach Foto-ID; fehlt eines oder ist «original» gewählt, geht die Originaldatei mit.
+ */
+export function fotoDateien(fotos: FotoDatei[], k: Kontrolle, p: Projekt | undefined, original: boolean, komprimiert: Record<string, Blob> = {}): File[] {
   const stamm = dateiStamm(k, p);
-  const out: File[] = [];
-  for (const [i, f] of fotos.entries()) {
-    const blob = original ? f.blob : await komprimieren(f.blob);
-    const typ = original ? f.typ : 'image/jpeg';
-    out.push(new File([blob], `${stamm}_${nr(i, fotos.length)}.${endung(typ)}`, { type: typ, lastModified: f.at }));
-  }
-  return out;
+  return fotos.map((f, i) => {
+    const klein = original ? undefined : komprimiert[f.id];
+    const typ = klein ? 'image/jpeg' : f.typ;
+    return new File([klein ?? f.blob], `${stamm}_${nr(i, fotos.length)}.${endung(typ)}`, { type: typ, lastModified: f.at });
+  });
 }
 
 export const zipName = (k: Kontrolle, p?: Projekt) => dateiStamm(k, p) + '_Fotos.zip';
@@ -61,15 +62,15 @@ const kurzDatum = (t: number) => {
   return d.getDate() + '.' + (d.getMonth() + 1) + '.';
 };
 
-/** Stand der Fotos einer Kontrolle für Listen, z.B. «12 Fotos · werden am 15.11. gelöscht» */
+/** Stand der Fotos einer Kontrolle für Listen, z.B. «12 Fotos · werden am 15.11. gelöscht». «Gesendet» heisst: einmal geteilt oder gespeichert (gesichertAt). */
 export function fotoStand(fotos: Pick<FotoDatei, 'gesichertAt'>[], frist: number, behalten: boolean): string {
   if (!fotos.length) return '';
   const anzahl = fotos.length === 1 ? '1 Foto' : fotos.length + ' Fotos';
   const offen = fotos.filter((f) => !f.gesichertAt).length;
-  if (offen) return anzahl + ' · ' + (offen === fotos.length ? 'nicht gesichert' : offen + ' nicht gesichert');
-  if (behalten) return anzahl + ' · gesichert, werden nicht gelöscht';
+  if (offen) return anzahl + ' · ' + (offen === fotos.length ? 'noch nicht gesendet' : offen + ' noch nicht gesendet');
+  if (behalten) return anzahl + ' · gesendet, werden nicht gelöscht';
   const daten = fotos.map((f) => loeschDatum(f, frist, false)).filter((x): x is number => x != null);
-  if (!daten.length) return anzahl + ' · gesichert';
+  if (!daten.length) return anzahl + ' · gesendet';
   return anzahl + ' · ' + (fotos.length === 1 ? 'wird' : 'werden') + ' am ' + kurzDatum(Math.min(...daten)) + ' gelöscht';
 }
 

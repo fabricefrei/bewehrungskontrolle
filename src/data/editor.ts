@@ -42,7 +42,8 @@ export function bloeckeOf(k: Pick<Kontrolle, 'bloecke'>): EditorBlock[] {
   const bausteine = cfg.filter((c) => c.typ && !!BAUSTEINE[c.typ]);
   return [...kern, ...bausteine].map((c) => {
     const pflicht = !c.typ && !!BY_ID[c.id].pflicht;
-    return { id: c.id, typ: c.typ ?? (c.id as KernId), titel: c.titel?.trim() || standardTitel(c), pflicht, hidden: !pflicht && !!c.hidden, baustein: !!c.typ };
+    // Ausblenden gibt es nur für angefügte Bausteine: die festen Blöcke sind immer sichtbar
+    return { id: c.id, typ: c.typ ?? (c.id as KernId), titel: c.titel?.trim() || standardTitel(c), pflicht, hidden: !!c.typ && !!c.hidden, baustein: !!c.typ };
   });
 }
 
@@ -123,6 +124,35 @@ export const zuSenden = (k: Pick<Kontrolle, 'status' | 'sentAt' | 'spaeter'>) =>
 /** Abgeschlossen oder durch eine Revision ersetzt: nur noch ansehen */
 export const gesperrt = (k: Pick<Kontrolle, 'status'>) => k.status === 'abgeschlossen' || k.status === 'ersetzt';
 export const unterschrieben = (k: Pick<Kontrolle, 'ing' | 'unt'>) => !!(k.ing || k.unt);
+/** Hat der Polier (oder seine Vertretung) unterschrieben? Erst dann ist der Entwurf gesperrt und wird nur noch als Revision geändert. */
+export const polierUnterschrieben = (k: Pick<Kontrolle, 'unt'>) => k.unt?.status === 'signed';
+
+/**
+ * Polier der Kontrolle: massgebend ist das Projekt (mit Objekten: der Polier des gewählten Objekts, sonst der erste erfasste Polier).
+ * So wirkt eine Änderung im Projekt oder ein Objektwechsel auch auf Entwürfe. Ohne Projekt bzw. bei unbekanntem Objekt gilt der Stand der Kontrolle.
+ */
+export function polierOf(k: Pick<Kontrolle, 'objekt' | 'polier'>, p?: Projekt): string {
+  if (!p) return k.polier ?? '';
+  if (!p.objOn) return p.objekte.find((o) => o.polier)?.polier ?? k.polier ?? '';
+  const o = p.objekte.find((x) => x.name && x.name === k.objekt);
+  return o ? o.polier : (k.polier ?? '');
+}
+
+/**
+ * Vorschlag für die Kontrollbeurteilung aus der Checkliste: mit Anmerkung «mit Mängeln», alles geprüft ohne Anmerkung «i.O.», sonst keiner.
+ * Die Massnahme wird nie vorgeschlagen: sie ist ein bewusster Entscheid.
+ */
+export function beurteilungVorschlag(k: Pick<Kontrolle, 'punkte'>): Kontrolle['ergebnis'] {
+  if (hatMangel(k)) return 'orange';
+  return geprueft(k) === TOTAL_PUNKTE ? 'gruen' : undefined;
+}
+
+/** Nach einer Änderung an der Checkliste: Beurteilung nachführen, solange sie nicht von Hand gewählt wurde */
+export function mitVorschlag(vorher: Pick<Kontrolle, 'punkte'>, k: Kontrolle): Kontrolle {
+  if (k.punkte === vorher.punkte || (k.ergebnis && !k.ergebnisAuto)) return k;
+  const e = beurteilungVorschlag(k);
+  return { ...k, ergebnis: e, ergebnisAuto: e ? true : undefined };
+}
 
 /** Name für «Kontrolle durch», z.B. «A. Muster i.V. von M. Steiner, Projektleiter» */
 export function ingUnterzeichner(k: Pick<Kontrolle, 'kontrolleur' | 'ing'>): string {
@@ -246,9 +276,9 @@ export function dateiName(k: Kontrolle, p?: Projekt): string {
 /** Beide Visa vorhanden? Der Unternehmer zählt auch als «nicht anwesend» oder «verweigert». */
 export const visaAnzahl = (k: Pick<Kontrolle, 'ing' | 'unt'>) => (k.ing?.status === 'signed' ? 1 : 0) + (k.unt?.status ? 1 : 0);
 
-/** Name des Unterzeichners für den Unternehmer, z.B. «Max Muster i.V. von Gertrud» */
-export function untUnterzeichner(k: Pick<Kontrolle, 'polier' | 'unt'>): string {
-  const name = k.unt?.name ?? k.polier ?? '';
+/** Name des Unterzeichners für den Unternehmer, z.B. «Max Muster i.V. von Gertrud». Nach dem Visum gilt der dort festgehaltene Name. */
+export function untUnterzeichner(k: Pick<Kontrolle, 'objekt' | 'polier' | 'unt'>, p?: Projekt): string {
+  const name = k.unt ? (k.unt.name ?? '') : polierOf(k, p);
   return k.unt?.vertreter ? k.unt.vertreter + (name ? ' i.V. von ' + name : '') : name;
 }
 

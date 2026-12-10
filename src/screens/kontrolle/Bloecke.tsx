@@ -25,7 +25,8 @@ export function ProjektBlock({ k, p, settings, upd }: BlockProps) {
   const kontrolleurAuto = kontrolleurDefault(settings);
   const setObjekt = (name: string) => {
     const o = p?.objekte.find((x) => x.name === name);
-    upd({ objekt: name || undefined, ...(o?.polier ? { polier: o.polier } : {}) });
+    // Der Polier folgt dem Objekt; hat es keinen, bleibt keiner vom vorherigen Objekt stehen
+    upd({ objekt: name || undefined, polier: o?.polier || undefined });
   };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -259,14 +260,18 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                       )}
                     </div>
                     <div className="st-btns" role="group" aria-label={it.label}>
-                      <button className="st-ok" aria-label="Kontrolliert" title="Kontrolliert" aria-pressed={v === 'ok'} onClick={() => set(it.id, 'ok')}>
+                      {/* Symbol mit Wort darunter: ohne Beschriftung muss man die Bedeutung kennen */}
+                      <button className="st-ok" aria-label="Kontrolliert" title="Kontrolliert, in Ordnung" aria-pressed={v === 'ok'} onClick={() => set(it.id, 'ok')}>
                         <i className="ph ph-check" aria-hidden />
+                        <span aria-hidden>i.O.</span>
                       </button>
-                      <button className="st-m" aria-label="Anmerkung" title="Anmerkung" aria-pressed={v === 'm'} onClick={() => set(it.id, 'm')}>
+                      <button className="st-m" aria-label="Anmerkung" title="Anmerkung oder Mangel erfassen" aria-pressed={v === 'm'} onClick={() => set(it.id, 'm')}>
                         <i className="ph ph-chat-text" aria-hidden />
+                        <span aria-hidden>Anmerkung</span>
                       </button>
-                      <button className="st-nr" aria-label="Nicht relevant" title="Nicht relevant – erscheint nicht im Protokoll" aria-pressed={v === 'nr'} onClick={() => set(it.id, 'nr')}>
+                      <button className="st-nr" aria-label="Nicht relevant" title="Nicht relevant bei dieser Kontrolle" aria-pressed={v === 'nr'} onClick={() => set(it.id, 'nr')}>
                         <i className="ph ph-prohibit" aria-hidden />
+                        <span aria-hidden>entfällt</span>
                       </button>
                     </div>
                   </div>
@@ -341,7 +346,7 @@ function Anmerkungen({ k, punkt, label, chips, upd }: { k: Kontrolle; punkt: str
           + Anmerkung
         </button>
         <span className="muted" style={{ fontSize: 14 }}>
-          Wird in die Kontrollbemerkungen gespiegelt.
+          Erscheint im Protokoll unter «Kontrollbemerkungen».
         </span>
       </div>
     </div>
@@ -425,10 +430,16 @@ const ERG: { id: Ergebnis; short: string; c: string; tint: string }[] = [
 ];
 
 export function ErgBlock({ k, upd }: BlockProps) {
-  const pick = (id: Ergebnis) => upd((cur) => (cur.ergebnis === id ? { ergebnis: undefined } : { ergebnis: id, ...(id === 'orange' && !cur.massnahme ? { massnahme: 'beheben' as Massnahme } : {}) }));
+  // Ein Tipp auf die gewählte Beurteilung hebt sie auf. Ist sie nur ein Vorschlag aus der Checkliste, bestätigt der Tipp sie.
+  const pick = (id: Ergebnis) =>
+    upd((cur) => (cur.ergebnis === id && !cur.ergebnisAuto ? { ergebnis: undefined } : { ergebnis: id, ergebnisAuto: undefined, ...(id === 'orange' && !cur.massnahme ? { massnahme: 'beheben' as Massnahme } : {}) }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {hatMangel(k) && <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--warn-ink)' }}>Anmerkungen in der Checkliste: «i.O.» ist nicht vorausgewählt.</div>}
+      {k.ergebnisAuto && (
+        <div className="muted" style={{ fontSize: 15 }}>
+          Vorschlag aus der Checkliste{hatMangel(k) ? ' (Anmerkungen vorhanden)' : ' (alles i.O.)'}. Bei Bedarf ändern{k.ergebnis === 'orange' && !k.massnahme ? '; die Massnahme bitte wählen' : ''}.
+        </div>
+      )}
       <div className="erg" role="radiogroup" aria-label="Kontrollbeurteilung">
         {ERG.map((e) => {
           const sel = k.ergebnis === e.id;
@@ -447,7 +458,7 @@ export function ErgBlock({ k, upd }: BlockProps) {
                     {MASSNAHMEN.map((m) => {
                       const on = k.massnahme === m.id;
                       return (
-                        <button key={m.id} role="radio" aria-checked={on} className={'massn' + (on ? ' on' : '')} onClick={() => upd({ massnahme: m.id })}>
+                        <button key={m.id} role="radio" aria-checked={on} className={'massn' + (on ? ' on' : '')} onClick={() => upd({ massnahme: m.id, ergebnisAuto: undefined })}>
                           <i className={'ph ' + (on ? 'ph-check-circle' : m.icon)} style={{ fontSize: 22 }} aria-hidden />
                           <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             <span className="massn-label">{m.label}</span>

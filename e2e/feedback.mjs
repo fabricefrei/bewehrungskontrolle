@@ -1,5 +1,5 @@
 // Prüft die Anpassungen aus dem Feedback (Feedback.docx, Oktober 2026), Punkt für Punkt.
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 const HERE = new URL('.', import.meta.url).pathname;
@@ -110,9 +110,7 @@ await page.getByText(/Punkten geprüft/).waitFor();
 expect((await page.locator('.drag-handle').count()) === 0 && (await page.locator('.add-baustein').count()) === 0, 'Ziehgriff oder Einfügen zwischen Blöcken');
 const anf = await page.locator('.anfuegen button').allInnerTexts();
 expect(anf.map((t) => t.trim()).join() === 'Freitext,Skizze,Fotos', 'Anfügen: ' + anf);
-await page.locator('[data-block="bem"] .block-head').getByRole('button', { name: 'Block-Menü' }).click();
-expect((await page.getByRole('button', { name: /Nach oben|Nach unten/ }).count()) === 0, 'Verschieben im Menü');
-await page.locator('[data-block="bem"] .block-head').getByRole('button', { name: 'Block-Menü' }).click();
+expect((await page.locator('[data-block="bem"] .block-head').getByRole('button', { name: /Menü/ }).count()) === 0 && (await page.getByRole('button', { name: /Nach oben|Nach unten/ }).count()) === 0, 'Menü oder Verschieben bei festem Block');
 await page.locator('.anfuegen').getByRole('button', { name: 'Freitext' }).click();
 await page.locator('[data-block^="freitext-"]').getByLabel('Freitext', { exact: true }).fill('Zusatz am Schluss');
 const order = await page.locator('[data-block]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block').split('-')[0]));
@@ -160,8 +158,7 @@ await page.screenshot({ path: out + '/feedback/fotos-editor.png' });
 await page.getByRole('button', { name: 'Alles i.O.' }).click().catch(() => {});
 for (const id of ['u2', 'u3', 'u4', 'e1', 'h1', 'a1', 'd1']) await page.locator(`[data-punkt="${id}"]`).getByRole('button', { name: 'Kontrolliert' }).click();
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /mit Mängeln/ }).click();
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.getByRole('button', { name: /zur Unterschrift/i }).click();
+await zurUnterschrift(page);
 const blatt = page.locator('.blatt');
 await blatt.waitFor();
 const bt = await blatt.innerText();
@@ -190,26 +187,27 @@ await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
 await page.getByRole('button', { name: 'Nicht anwesend' }).click();
 await page.getByRole('button', { name: 'Abschliessen', exact: true }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
 
 // 11: Auswahl Protokoll / Fotos, Grösse, Warnung
 const v = page.locator('.versand');
 const pdfBox = v.getByRole('checkbox', { name: /Protokoll \(PDF\)/ });
-const fotoBox = v.getByRole('checkbox', { name: /Fotos \(ZIP\)/ });
+const fotoBox = v.getByRole('checkbox', { name: /Fotos mitsenden/ });
 expect((await pdfBox.isChecked()) && !(await fotoBox.isChecked()), 'Standard: nur Protokoll');
 const knoepfe = (await v.locator('.versand-btn .versand-btn-title').allInnerTexts()).map((t) => t.trim());
 expect(knoepfe.join() === 'Senden,Später senden', 'Versand-Knöpfe: ' + knoepfe);
 expect((await v.getByRole('button', { name: /Speichern/ }).count()) === 0, 'Speichern noch vorhanden');
+await v.getByRole('button', { name: 'Foto-Optionen' }).click();
 await v.getByRole('checkbox', { name: /Fotos nicht löschen/ }).click();
 await page.waitForFunction(() => [...document.querySelectorAll('.auswahl-unter input')].some((i) => i.checked));
 await v.getByRole('checkbox', { name: /Fotos nicht löschen/ }).click();
-await v.getByText('2 Fotos · nicht gesichert').waitFor();
+await v.getByText('2 Fotos · noch nicht gesendet').waitFor();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await page.screenshot({ path: out + '/feedback/versand.png' });
 await fotoBox.check();
 await v.getByRole('button', { name: 'Originalgrösse' }).click();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
-await v.getByRole('button', { name: /Komprimiert/ }).click();
+await v.getByRole('button', { name: /Verkleinert/ }).click();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await pdfBox.uncheck();
 await fotoBox.uncheck();
@@ -221,7 +219,7 @@ step('11: Nur «Senden» und «Später senden»; «Fotos nicht löschen»; Auswa
 await v.getByRole('button', { name: 'Später senden' }).click();
 await page.waitForFunction(() => location.hash === '#/projekt/p1');
 await page.getByText('Abgelegt unter «Zu senden»').waitFor();
-await page.getByText('2 Fotos · nicht gesichert').first().waitFor();
+await page.getByText('2 Fotos · noch nicht gesendet').first().waitFor();
 // 1: «Projekte» führt danach zu den Projekten (nicht zurück zum Abschluss)
 await page.locator('header').getByRole('button', { name: 'Projekte' }).click();
 await page.waitForFunction(() => location.hash === '#/' || location.hash === '');
@@ -231,7 +229,7 @@ await zs.getByText('Decke 1.OG').waitFor();
 await page.screenshot({ path: out + '/feedback/zu-senden.png' });
 step('10: «Später senden» legt ab, Startseite zeigt «Zu senden»; 1: danach führt «Projekte» zu den Projekten');
 await zs.getByText('Decke 1.OG').click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
 await page.getByRole('button', { name: 'Zum Projekt' }).click();
 await page.waitForFunction(() => location.hash === '#/projekt/p1');
 await page.locator('header').getByRole('button', { name: 'Projekte' }).click();
@@ -240,7 +238,7 @@ step('1: «Zum Projekt» im Abschluss-Screen, dann «Projekte» → Projektliste
 
 // 11: Senden mit Fotos: PDF + ZIP, Namen wie das Protokoll ohne Datum, durchnummeriert
 await zs.getByText('Decke 1.OG').click();
-await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/Gesendet \d/).waitFor();
 let sh = await lastShare();
@@ -254,7 +252,8 @@ writeFileSync(out + '/feedback/fotos.zip', zip);
 step('11: Senden mit Fotos: PDF + ' + sh.files[1].name + ' (' + ein.map((e) => e.name).join(', ') + ', ohne Kompression, gültige JPEG)');
 // Gerät ohne ZIP-Teilen: Fotos einzeln
 await page.evaluate(() => (window.__keinZip = true));
-await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
+await page.locator('.versand').getByRole('button', { name: 'Foto-Optionen' }).click();
 await page.locator('.versand').getByRole('button', { name: 'Originalgrösse' }).click();
 const nachSenden = (await page.locator('.versand .versand-btn .versand-btn-title').allInnerTexts()).map((t) => t.trim());
 expect(nachSenden.join() === 'Senden,Später senden', 'Nach dem Senden: ' + nachSenden);
@@ -268,8 +267,8 @@ await page.locator('.versand').getByRole('button', { name: /^Später senden/ }).
 await page.waitForFunction(() => location.hash === '#/projekt/p1');
 await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByText('zu senden', { exact: true }).waitFor();
 await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByRole('button', { name: 'Nochmals senden' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
-await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).waitFor();
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).waitFor();
 await page.goto(B + '#/');
 await page.getByRole('region', { name: 'Zu senden' }).getByText('Decke 1.OG').click();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
@@ -291,14 +290,14 @@ await page.goto(B + '#/einstellungen');
 const sp = page.locator('.speicher-zeile').first();
 await sp.getByText('P1002-BK-001 · Decke 1.OG').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
-await sp.getByText('gesichert, werden nicht gelöscht').waitFor();
+await sp.getByText('gesendet, werden nicht gelöscht').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
 await sp.getByText(/werden am/).waitFor();
 await page.getByLabel('Warnung bei Mails über (MB)').fill('0.01');
 await page.waitForTimeout(300);
 await page.screenshot({ path: out + '/feedback/speicher.png', fullPage: true });
 await page.goto(erste);
-await page.locator('.versand').getByRole('checkbox', { name: /Fotos \(ZIP\)/ }).check();
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.getByRole('alert').getByText('Könnte für eine Mail zu gross sein').waitFor();
 await page.goto(B + '#/einstellungen');
 await page.getByLabel('Warnung bei Mails über (MB)').fill('15');
@@ -329,7 +328,7 @@ await page.goto(B + '#/einstellungen');
 await page.reload();
 await page.getByText('1 Foto', { exact: true }).waitFor();
 expect((await page.locator('.speicher-zeile').count()) === 1, 'Speicher-Zeilen: ' + (await page.locator('.speicher-zeile').count()));
-await page.locator('.speicher-zeile').getByText('nicht gesichert').waitFor();
+await page.locator('.speicher-zeile').getByText('noch nicht gesendet').waitFor();
 step('11: Beim Start werden abgelaufene gesicherte Fotos gelöscht, nicht gesicherte bleiben');
 
 // Ältere Sicherung mit «Fotos»-Baustein: Fotos werden übernommen, nicht mehr im Protokoll
@@ -345,11 +344,14 @@ seed.kontrollen = [
 writeFileSync(out + '/feedback/alt.json', JSON.stringify(seed));
 const [fc3] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc3.setFiles(out + '/feedback/alt.json');
+// Das Projekt gibt es schon: der Import fragt nach, bevor er es ersetzt
+await page.getByRole('dialog').getByText('1 Eintrag gibt es auf diesem Gerät schon').waitFor();
+await page.getByRole('dialog').getByRole('button', { name: 'Importieren' }).click();
 await page.getByText('Importiert').waitFor();
 await page.goto(B + '#/kontrolle/alt1');
 await page.locator('[data-block="fotos"] figure img').waitFor();
 expect((await page.locator('[data-block^="fotos-"]').count()) === 0, 'alter Fotos-Baustein noch da');
-step('11: Ältere Sicherung: Fotos-Baustein wird zu Fotos der Kontrolle');
+step('11: Ältere Sicherung: Rückfrage vor dem Ersetzen; Fotos-Baustein wird zu Fotos der Kontrolle');
 
 await page.setViewportSize({ width: 390, height: 844 });
 await neueKontrolle('Haus 8', 'Handy');

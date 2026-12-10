@@ -323,21 +323,24 @@ textarea.input.big {
 .toast {
   position: fixed;
   z-index: 50;
-  left: 24px;
-  bottom: 104px;
-  max-width: calc(100% - 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 92px;
+  width: max-content;
+  max-width: min(560px, calc(100% - 32px));
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 8px 8px 20px;
-  min-height: 56px;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  min-height: 48px;
   background: var(--color-text);
   color: var(--color-bg);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  font-size: 16px;
+  font-size: 15px;
 }
 .toast button {
+  flex: none;
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--color-bg);
@@ -771,17 +774,26 @@ textarea.input.big {
   gap: 8px;
 }
 .st-btns button {
-  width: 52px;
-  height: 52px;
-  display: grid;
-  place-items: center;
+  width: 84px;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   padding: 0;
   border: 1px solid var(--color-divider);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   border-radius: var(--radius-md);
-  font-size: 24px;
+  font-size: 22px;
+}
+.st-btns button span {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.1;
 }
 .st-btns .st-ok[aria-pressed='true'] {
   background: var(--ok);
@@ -1631,13 +1643,8 @@ textarea.input.big {
   justify-content: flex-end;
   margin-bottom: 10px;
 }
-.pdf-pages.zoom,
-.blatt-wrap.zoom {
+.pdf-pages.zoom {
   align-items: flex-start;
-}
-.blatt-wrap.zoom {
-  width: 760px;
-  max-width: none;
 }
 
 @media (max-width: 600px) {
@@ -2022,4 +2029,78 @@ fieldset.ed-blocks {
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+/* Durchsicht am Handy: das Blatt als lesbare Liste statt als verkleinerte A4-Seite (das PDF bleibt A4) */
+@media (max-width: 600px) {
+  .blatt {
+    font-size: 15px;
+    min-height: 0;
+    padding: 16px 14px;
+    gap: 16px;
+  }
+  .blatt .bl-kopf {
+    gap: 12px;
+  }
+  .blatt .bl-firma {
+    font-size: 1.3em;
+  }
+  .blatt .bl-titel {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 1.1em;
+  }
+  .blatt .bl-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .blatt .bl-2 > * + * {
+    border-left: 0;
+    border-top: 0.75px solid #444;
+  }
+  .blatt .bl-erg {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .blatt .bl-visum,
+  .blatt .bl-visum tbody {
+    display: block;
+  }
+  .blatt .bl-visum tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border: 0.75px solid #444;
+  }
+  .blatt .bl-visum tr + tr {
+    border-top: 0;
+  }
+  .blatt .bl-visum td {
+    width: auto !important;
+    border: 0;
+  }
+  /* «Visum:» entfällt: das Feld darunter spricht für sich */
+  .blatt .bl-visum td:nth-child(3) {
+    display: none;
+  }
+  .blatt .bl-sig {
+    height: auto;
+    min-height: 4.2em;
+  }
+  .blatt .bl-sign-btns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .blatt .bl-ablage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .blatt .bl-fuss {
+    position: static;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  /* Fussleiste der Durchsicht: «Bearbeiten» nur als Symbol, damit der nächste Schritt Platz hat */
+  .ed-foot .btn.foot-icon {
+    flex: none;
+    width: 52px;
+    padding: 0 !important;
+  }
 }

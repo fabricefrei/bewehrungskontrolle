@@ -69,6 +69,12 @@ export function goBack(ziel: Route) {
   else navigate(ziel, true);
 }
 
+/** Einen Schritt zurück (dorthin, woher man kam); ohne Verlauf der App gezielt zu «sonst» */
+export function zurueck(sonst: Route) {
+  if (history.state?.app && spurJetzt().length > 1) history.back();
+  else navigate(sonst, true);
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(location.hash));
   useEffect(() => {

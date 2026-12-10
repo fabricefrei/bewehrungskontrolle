@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_PUNKTE } from './catalog';
-import { anmerkungenOf, bausteinEinfuegen, bausteinVoll, bemerkungsTeile, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, dateiStamm, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg } from './editor';
+import { anmerkungenOf, bausteinEinfuegen, bausteinVoll, bemerkungsTeile, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, dateiStamm, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg, polierOf, polierUnterschrieben, beurteilungVorschlag, mitVorschlag } from './editor';
 import type { Kontrolle, Projekt } from './model';
 
 const k0 = (patch: Partial<Kontrolle> = {}): Kontrolle => ({
@@ -28,12 +28,13 @@ describe('Blöcke', () => {
   it('liefert die Standardreihenfolge ohne Konfiguration', () => {
     expect(bloeckeOf(k0()).map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg']);
   });
-  it('feste Reihenfolge (alte eigene Anordnung wird ignoriert), Titel und Ausblenden bleiben; Pflichtblöcke bleiben sichtbar', () => {
-    const bl = bloeckeOf(k0({ bloecke: [{ id: 'bem', titel: 'Notizen' }, { id: 'freitext-1', typ: 'freitext' }, { id: 'zeit', hidden: true }, { id: 'check', hidden: true }, { id: 'xyz' }] }));
+  it('feste Reihenfolge (alte eigene Anordnung wird ignoriert), Titel bleiben; ausblenden lassen sich nur angefügte Bausteine', () => {
+    const bl = bloeckeOf(k0({ bloecke: [{ id: 'bem', titel: 'Notizen' }, { id: 'freitext-1', typ: 'freitext', hidden: true }, { id: 'zeit', hidden: true }, { id: 'check', hidden: true }, { id: 'xyz' }] }));
     expect(bl.map((b) => b.id)).toEqual(['projekt', 'zeit', 'check', 'bem', 'erg', 'freitext-1']);
     expect(bl[3].titel).toBe('Notizen');
-    expect(bl[1].hidden).toBe(true);
+    expect(bl[1].hidden).toBe(false);
     expect(bl[2].hidden).toBe(false);
+    expect(bl[5].hidden).toBe(true);
   });
   it('ignoriert alte Fotos-Bausteine (Fotos sind nicht Teil des Protokolls)', () => {
     const bl = bloeckeOf(k0({ bloecke: [{ id: 'fotos-1', typ: 'fotos' as never }] }));
@@ -127,6 +128,43 @@ describe('Protokoll', () => {
   it('nennt die Vertretung', () => {
     expect(untUnterzeichner(k0({ polier: 'Gertrud' }))).toBe('Gertrud');
     expect(untUnterzeichner(k0({ polier: 'Gertrud', unt: { name: 'Gertrud', vertreter: 'Max Muster' } }))).toBe('Max Muster i.V. von Gertrud');
+  });
+  it('nimmt den Polier aus Projekt und Objekt, nicht aus dem Stand beim Anlegen', () => {
+    const p: Projekt = { ...p0, objekte: [{ name: 'Haus 1', polier: 'Helga' }, { name: 'Haus 2', polier: '' }] };
+    // Polier im Projekt geändert bzw. Objekt gewechselt: der alte Name in der Kontrolle gilt nicht mehr
+    expect(polierOf(k0({ objekt: 'Haus 1', polier: 'Alt' }), p)).toBe('Helga');
+    // Objekt ohne Polier: keiner (nicht der Polier eines anderen Objekts)
+    expect(polierOf(k0({ objekt: 'Haus 2', polier: 'Helga' }), p)).toBe('');
+    // Objekt gibt es im Projekt nicht mehr, oder kein Projekt: Stand der Kontrolle
+    expect(polierOf(k0({ objekt: 'Haus 9', polier: 'Alt' }), p)).toBe('Alt');
+    expect(polierOf(k0({ polier: 'Alt' }))).toBe('Alt');
+    // Ohne Objekte: der erste erfasste Polier
+    expect(polierOf(k0(), { ...p, objOn: false, objekte: [{ name: '', polier: '' }, { name: '', polier: 'Kurt' }] })).toBe('Kurt');
+    // Vor dem Visum folgt das Protokoll dem Projekt, danach bleibt der unterschriebene Name
+    expect(untUnterzeichner(k0({ objekt: 'Haus 1', polier: 'Alt' }), p)).toBe('Helga');
+    expect(untUnterzeichner(k0({ objekt: 'Haus 1', unt: { name: 'Alt', status: 'signed' } }), p)).toBe('Alt');
+  });
+  it('sperrt erst nach der Unterschrift des Poliers', () => {
+    expect(polierUnterschrieben(k0({ ing: { status: 'signed' } }))).toBe(false);
+    expect(polierUnterschrieben(k0({ unt: { status: 'abwesend' } }))).toBe(false);
+    expect(polierUnterschrieben(k0({ unt: { status: 'signed' } }))).toBe(true);
+  });
+  it('schlägt die Beurteilung aus der Checkliste vor, solange sie nicht von Hand gewählt ist', () => {
+    const alle = alleOk(k0()).punkte!;
+    expect(beurteilungVorschlag(k0())).toBeUndefined();
+    expect(beurteilungVorschlag(k0({ punkte: alle }))).toBe('gruen');
+    expect(beurteilungVorschlag(k0({ punkte: { ...alle, u3: 'm' } }))).toBe('orange');
+    const vorher = k0();
+    // Vorschlag, ohne Massnahme (die wird bewusst gewählt)
+    expect(mitVorschlag(vorher, k0({ punkte: { u3: 'm' } }))).toMatchObject({ ergebnis: 'orange', ergebnisAuto: true });
+    expect(mitVorschlag(vorher, k0({ punkte: { u3: 'm' } })).massnahme).toBeUndefined();
+    // Anmerkung wieder weg, noch nicht alles geprüft: Vorschlag fällt weg
+    expect(mitVorschlag(k0({ punkte: { u3: 'm' } }), k0({ punkte: { u3: 'ok' }, ergebnis: 'orange', ergebnisAuto: true })).ergebnis).toBeUndefined();
+    // Von Hand gewählt: bleibt
+    expect(mitVorschlag(vorher, k0({ punkte: { u3: 'm' }, ergebnis: 'gruen' })).ergebnis).toBe('gruen');
+    // Checkliste unverändert: nichts tun
+    const gleich = k0({ ergebnis: undefined });
+    expect(mitVorschlag(gleich, { ...gleich, bauteil: 'x' }).ergebnis).toBeUndefined();
   });
 });
 

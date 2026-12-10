@@ -1,0 +1,50 @@
+{
+ "app": "baukontrolle",
+ "version": 1,
+ "exportedAt": "2026-10-13T08:00:00Z",
+ "projekte": [
+  {
+   "id": "p1",
+   "nr": "P1002",
+   "name": "Lindenareal 3",
+   "kurz": "Linden",
+   "unt": "ARGE Muster Bau AG",
+   "planOn": true,
+   "objOn": true,
+   "objekte": [
+    {
+     "name": "Haus 5",
+     "polier": "Helga"
+    },
+    {
+     "name": "Haus 8",
+     "polier": "Gertrud"
+    },
+    {
+     "name": "Haus 9",
+     "polier": ""
+    }
+   ],
+   "sort": -1,
+   "createdAt": 1
+  }
+ ],
+ "kontrollen": [],
+ "settings": {
+  "id": "settings",
+  "name": "M. Steiner",
+  "funktion": "Projektleiter",
+  "kuerzel": "MS",
+  "email": "ich@firma.ch",
+  "firma": "Muster Ingenieure AG",
+  "adresse": "",
+  "hinweis": "Beispieltext für den Haftungshinweis.",
+  "mode": "dunkel",
+  "maengel": {
+   "u3": [
+    "Distanzklötze ergänzen",
+    "Bindedrähte nachbinden"
+   ]
+  }
+ }
+}

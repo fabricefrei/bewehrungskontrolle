@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { db, getSettings, nextBk, startWerte, uid } from '../data/db';
-import type { Kontrolle, Projekt } from '../data/model';
+import { getSettings, kontrolleAnlegen, startWerte } from '../data/db';
+import { polierOf } from '../data/editor';
+import type { Projekt } from '../data/model';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 
@@ -12,22 +13,21 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
   const [bauteil, setBauteil] = useState('');
   const [plan, setPlan] = useState('');
 
-  const o = projekt.objOn ? projekt.objekte.find((x) => x.name === objekt) : null;
-  const polier = o ? o.polier : projekt.objekte.find((x) => x.polier)?.polier;
+  const [busy, setBusy] = useState(false);
+  const polier = polierOf({ objekt }, projekt);
   const untTxt = (projekt.unt ? 'Unternehmer ' + projekt.unt : 'Kein Unternehmer erfasst') + (polier ? ' · Polier ' + polier : '');
 
   const submit = async () => {
     if (projekt.objOn && !objekt) return toast('Objekt fehlt');
     if (!bauteil.trim()) return toast('Bauteil fehlt');
+    // Ein zweiter Tipp legt keine zweite Kontrolle an
+    if (busy) return;
+    setBusy(true);
     const s = await getSettings();
-    const now = Date.now();
-    const k: Kontrolle = {
-      id: uid(),
-      projektId: projekt.id,
-      bk: await nextBk(projekt.nr),
+    const k = await kontrolleAnlegen(projekt, {
       status: mode === 'start' ? 'entwurf' : 'vorbereitet',
       objekt: projekt.objOn ? objekt : undefined,
-      polier,
+      polier: polier || undefined,
       bauteil: bauteil.trim(),
       plan: projekt.planOn ? plan.trim() : undefined,
       planIndex: projekt.planOn ? '0' : undefined,
@@ -37,10 +37,7 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
       bemerkungen: {},
       zeilen: [],
       pendenzen: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.kontrollen.add(k);
+    });
     onClose();
     if (mode === 'start') navigate({ name: 'kontrolle', id: k.id });
     else toast('Als Entwurf abgelegt: ' + k.bk);
@@ -60,7 +57,9 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
             <label htmlFor="nk-obj">Objekt</label>
             <select id="nk-obj" className="input big" value={objekt} onChange={(e) => setObjekt(e.target.value)}>
               <option value="">Objekt wählen</option>
-              {projekt.objekte.map((x) => (
+              {projekt.objekte
+                .filter((x) => x.name)
+                .map((x) => (
                 <option key={x.name} value={x.name}>
                   {x.name} · Polier {x.polier || 'offen'}
                 </option>
@@ -82,7 +81,7 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
         </div>
         <span className="muted small">{untTxt}</span>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary btn-big" style={{ minWidth: 240 }} onClick={submit}>
+          <button className="btn btn-primary btn-big" style={{ minWidth: 240 }} disabled={busy} onClick={submit}>
             {mode === 'start' ? 'Kontrolle starten' : 'Als Entwurf ablegen'}
           </button>
           <button className="btn btn-secondary btn-big" onClick={onClose}>
