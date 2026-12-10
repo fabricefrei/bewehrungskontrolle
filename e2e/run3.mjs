@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const out = process.argv[2] || HERE + 'out';
@@ -25,16 +25,16 @@ await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 await page.getByRole('button', { name: 'Alles i.O.' }).click();
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /i\.O\./ }).click();
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.getByRole('dialog').getByText('Alle Felder sind ausgefüllt.').waitFor();
-await page.getByRole('button', { name: 'Zur Unterschrift' }).click();
+// Alles ausgefüllt: ohne Dialog direkt zur Durchsicht
+await zurUnterschrift(page);
+expect((await page.getByRole('dialog').count()) === 0, 'Dialog trotz vollständigem Protokoll');
 await page.getByText('Durchsicht und Unterschrift').waitFor();
-await page.getByText('Visa 0/2', { exact: true }).waitFor({ timeout: 3000 });
-expect(await page.getByRole('button', { name: 'Abschliessen' }).isDisabled(), 'Abschliessen nicht gesperrt');
+await page.getByLabel('Unterschriften 0 von 2').waitFor({ timeout: 3000 });
+expect((await page.getByRole('button', { name: 'Abschliessen' }).count()) === 0 && (await page.locator('.ed-foot').getByRole('button', { name: 'Ich unterschreibe' }).count()) === 1, 'Fussleiste: nächster Schritt ist nicht die eigene Unterschrift');
 expect(await page.getByText('ENTWURF').isVisible(), 'ENTWURF fehlt');
 expect(await page.getByRole('button', { name: 'Hinterlegte Unterschrift' }).count() === 0, 'Hinterlegt-Knopf ohne Hinterlegung');
 await page.screenshot({ path: out + '/20-durchsicht-leer.png' });
-step('Editor → Dialog → Durchsicht (Visa 0/2, Abschliessen gesperrt, ENTWURF)');
+step('Editor → Durchsicht ohne Dialog (Unterschriften 0 von 2, nächster Schritt «Ich unterschreibe», ENTWURF)');
 
 // Ingenieur: Stift + Handballen
 await page.getByRole('button', { name: 'Unterschreiben', exact: true }).click();
@@ -66,7 +66,7 @@ expect((await page.getByRole('checkbox', { name: /hinterlegte Unterschrift speic
 await page.getByRole('button', { name: 'Bestätigen' }).click();
 await page.getByText('Durchsicht und Unterschrift').waitFor();
 await page.getByAltText('Unterschrift Kontrolle durch').waitFor();
-await page.getByText('Visa 1/2', { exact: true }).waitFor({ timeout: 3000 });
+await page.getByLabel('Unterschriften 1 von 2').waitFor({ timeout: 3000 });
 const dims = await page.getByAltText('Unterschrift Kontrolle durch').evaluate((i) => [i.naturalWidth, i.naturalHeight]);
 step('Ingenieur unterschrieben, PNG zugeschnitten ' + dims.join('×') + ' px');
 
@@ -81,26 +81,26 @@ for (let i = 0; i < 20; i++) await page.mouse.move(box.x + 150 + i * 12, box.y +
 await page.mouse.up();
 await page.getByRole('button', { name: 'Bestätigen' }).click();
 await page.getByAltText('Unterschrift Unternehmer').waitFor();
-await page.getByText('Visa 2/2', { exact: true }).waitFor({ timeout: 3000 });
+await page.getByLabel('Unterschriften 2 von 2').waitFor({ timeout: 3000 });
 expect(await page.getByText('Max Muster i.V. von Gertrud, ARGE Muster Bau AG').isVisible(), 'Vertretung nicht im Blatt');
 expect(!(await page.getByRole('button', { name: 'Abschliessen' }).isDisabled()), 'Abschliessen gesperrt bei 2/2');
 await page.screenshot({ path: out + '/22-durchsicht-signiert.png', fullPage: true });
-step('Polier in Vertretung unterschrieben, Visa 2/2');
+step('Polier in Vertretung unterschrieben, Unterschriften 2 von 2');
 
 // Ingenieur entfernen → hinterlegte Unterschrift einsetzen
 await page.locator('.bl-visum tr').first().getByRole('button', { name: 'Entfernen' }).click();
-await page.getByText('Visa 1/2', { exact: true }).waitFor({ timeout: 3000 });
+await page.getByLabel('Unterschriften 1 von 2').waitFor({ timeout: 3000 });
 await page.getByRole('button', { name: 'Hinterlegte Unterschrift' }).click();
 await page.getByAltText('Unterschrift Kontrolle durch').waitFor();
-await page.getByText('Visa 2/2', { exact: true }).waitFor({ timeout: 3000 });
+await page.getByLabel('Unterschriften 2 von 2').waitFor({ timeout: 3000 });
 step('Entfernen und hinterlegte Unterschrift per Tipp einsetzen');
 
 // Unterschriebenen Entwurf im Editor öffnen (z.B. mit der Android-Zurück-Taste): gesperrt
 const sigUrl = page.url();
 await page.goto(sigUrl.replace('/durchsicht', ''));
-await page.getByText('Unterschrieben. Zum Ändern wird eine neue Version').waitFor();
+await page.getByText('Vom Polier unterschrieben. Zum Ändern wird eine neue Version').waitFor();
 expect(await page.locator('[data-punkt="u1"]').getByRole('button', { name: 'Kontrolliert' }).isDisabled(), 'Editor nicht gesperrt');
-step('Unterschriebener Entwurf ist im Editor gesperrt');
+step('Vom Polier unterschriebener Entwurf ist im Editor gesperrt');
 await page.goto(sigUrl);
 
 // Hinterlegt + Polier nicht anwesend → abschliessen
@@ -110,13 +110,13 @@ await page.locator('.bl-visum tr').nth(1).getByRole('button', { name: 'Entfernen
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
 await page.getByRole('button', { name: 'Nicht anwesend' }).click();
 await page.getByText('Unternehmer nicht anwesend').first().waitFor();
-await page.getByText('Visa 2/2', { exact: true }).waitFor({ timeout: 3000 });
+await page.getByLabel('Unterschriften 2 von 2').waitFor({ timeout: 3000 });
 await page.getByRole('button', { name: 'Abschliessen' }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
 expect((await page.getByRole('button', { name: /Unterschreiben|Entfernen/ }).count()) === 0, 'Knöpfe nach Abschluss');
 await page.screenshot({ path: out + '/23-abgeschlossen.png' });
-step('Abschliessen: «Abschliessen und senden», schreibgeschützt');
+step('Abschliessen: «Protokoll senden», schreibgeschützt');
 
 // Editor-URL bleibt schreibgeschützt; Liste öffnet den Abschluss-Screen
 const id = page.url().split('/kontrolle/')[1].split('/')[0];
@@ -133,7 +133,7 @@ await page.goto(B + '#/einstellungen');
 await page.getByAltText('Hinterlegte Unterschrift').waitFor();
 await page.getByRole('button', { name: 'Neu zeichnen' }).click();
 await page.getByText('Eigene Unterschrift hinterlegen').waitFor();
-await page.getByRole('button', { name: 'Einstellungen', exact: true }).first().click();
+await page.getByRole('button', { name: 'Zurück', exact: true }).click();
 await page.getByAltText('Hinterlegte Unterschrift').waitFor();
 step('Einstellungen: Unterschrift sichtbar, Neu zeichnen, Zurück');
 

@@ -43,6 +43,19 @@ export async function shareOrDownload(file: File | File[], title?: string, o: { 
   return 'downloaded';
 }
 
+/**
+ * Dateien über das Teilen-Menü teilen, ohne Ausweichen auf den Download.
+ * «failed»: der Browser hat das Teilen abgelehnt (z.B. zu viele oder zu grosse Dateien, oder zu spät nach dem Tipp).
+ */
+export async function teilen(files: File[], title: string, text?: string): Promise<'shared' | 'cancelled' | 'failed'> {
+  try {
+    await navigator.share({ files, title, ...(text ? { text } : {}) });
+    return 'shared';
+  } catch (e) {
+    return (e as DOMException).name === 'AbortError' ? 'cancelled' : 'failed';
+  }
+}
+
 export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');

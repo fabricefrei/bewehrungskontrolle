@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const out = process.argv[2] || HERE + 'out', dir = process.argv[3] || 'handy';
@@ -35,12 +35,10 @@ await page.locator('[data-block="bem"]').getByRole('button', { name: '+ Zeile' }
 await page.locator('[data-block="bem"]').scrollIntoViewIfNeeded(); await check('08-bem');
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /mit Mängeln/ }).click();
 await page.locator('[data-block="erg"]').scrollIntoViewIfNeeded(); await check('09-erg');
-await page.getByRole('button', { name: 'Blöcke' }).click(); await check('10-nav'); await page.locator('.nav-backdrop').click({ position: { x: 370, y: 400 } });
+await page.getByRole('button', { name: 'Inhalt', exact: true }).click(); await check('10-nav'); await page.locator('.nav-backdrop').click({ position: { x: 370, y: 400 } });
 await page.locator('.anfuegen').getByRole('button', { name: 'Skizze' }).click();
 await page.locator('[data-block^="skizze-"]').scrollIntoViewIfNeeded(); await check('11-skizze');
-await page.getByRole('button', { name: /^(Protokoll )?abschliessen$/i }).click(); await check('12-abschliessen');
-await page.getByRole('button', { name: /zur Unterschrift/i }).click();
-await page.locator('.blatt').waitFor(); await check('13-durchsicht');
+await zurUnterschrift(page); await check('13-durchsicht');
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click(); await check('14-sign');
 await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(300); await check('15-sign-quer');
 await page.setViewportSize({ width: 390, height: 844 });

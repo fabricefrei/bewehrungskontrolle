@@ -20,7 +20,7 @@ export interface SignAktionen {
   untEntfernen: () => void;
 }
 
-export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen; zoom?: boolean }) {
+export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Projekt; settings: Settings; sign?: SignAktionen }) {
   const wx = WETTER.find(([id]) => id === k.wetter)?.[1];
   const beton = betonDatumOf(k);
   const zeit = (k.von ?? '') + (k.bis ? '–' + k.bis : '') + ' Uhr';
@@ -64,7 +64,7 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
   );
 
   return (
-    <div className={'blatt-wrap' + (zoom ? ' zoom' : '')}>
+    <div className="blatt-wrap">
       <article className="blatt" aria-label="Protokoll">
         <div className="bl-kopf">
           {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma || 'Firma'}</span>}
@@ -191,7 +191,7 @@ export function ProtokollBlatt({ k, p, settings, sign, zoom }: { k: Kontrolle; p
             <tr>
               <td style={{ fontWeight: 700 }}>Unternehmer:</td>
               <td>
-                {[untUnterzeichner(k), p?.unt].filter(Boolean).join(', ') || '–'}
+                {[untUnterzeichner(k, p), p?.unt].filter(Boolean).join(', ') || '–'}
                 <br />
                 <span className="bl-k">{k.unt?.at ? fmtTimestamp(k.unt.at) : '–'}</span>
                 {sign && k.unt && (

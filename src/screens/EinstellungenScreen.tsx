@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { exportAll, importFile } from '../data/backup';
+import { exportAll } from '../data/backup';
 import { db, fotoGruppe, requestPersistence, updateSettings } from '../data/db';
 import type { Kontrolle, Mode, Settings } from '../data/model';
 import { behaltenSetzen, fotoFrist, fotoStand, mailGrenze, mb } from '../lib/fotos';
 import { fmtTimestamp } from '../lib/format';
-import { pickFile, shareOrDownload } from '../lib/share';
+import { shareOrDownload } from '../lib/share';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
 import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
 import { Eingabe, Textbereich } from '../ui/Eingabe';
+import { useImport } from '../ui/useImport';
 
 const PROFIL: [keyof Settings, string][] = [
   ['name', 'Name'],
   ['funktion', 'Funktion'],
-  ['kuerzel', 'Kürzel'],
   ['email', 'Eigene E-Mail-Adresse (Empfänger)'],
 ];
 const FIRMA: [keyof Settings, string][] = [
@@ -42,16 +42,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
     await updateSettings({ lastBackup: Date.now() });
     toast('Sicherung exportiert');
   };
-  const doImport = async () => {
-    const f = await pickFile('application/json,.json');
-    if (!f) return;
-    try {
-      const r = await importFile(f);
-      toast(`Importiert: ${r.projekte} Projekt(e), ${r.kontrollen} Protokoll(e)`);
-    } catch (e) {
-      toast('Import fehlgeschlagen: ' + (e as Error).message);
-    }
-  };
+  const [doImport, importDialog] = useImport();
 
   return (
     <div className="content" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '36px 32px', alignContent: 'start' }}>
@@ -150,7 +141,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
 
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
-          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren. Fotos sind nicht in der Sicherung: sie werden über «Abschliessen und senden» geteilt oder gespeichert.
+          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren (gleiche Einträge werden dort nach Rückfrage ersetzt). Fotos sind nicht in der Sicherung: sie werden über «Abschliessen und senden» geteilt oder gespeichert.
           {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -191,6 +182,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
       <Section title="Darstellung" wide>
         <Choice options={MODES} value={settings.mode} onPick={(mode) => updateSettings({ mode })} />
       </Section>
+      {importDialog}
     </div>
   );
 }
@@ -293,12 +285,12 @@ function Speicher({ settings }: { settings: Settings }) {
   return (
     <>
       <p className="muted small" style={{ margin: 0 }}>
-        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Einmal geteilt oder gespeichert gelten sie als gesichert und werden nach der Frist automatisch gelöscht. Nicht gesicherte
+        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Einmal gesendet (geteilt oder gespeichert) werden sie nach der Frist automatisch gelöscht. Noch nicht gesendete
         Fotos werden nie automatisch gelöscht.
       </p>
       <div className="field">
         <label htmlFor="st-frist" style={{ fontWeight: 500 }}>
-          Gesicherte Fotos löschen nach
+          Gesendete Fotos löschen nach
         </label>
         <select id="st-frist" className="input big" value={frist} onChange={(e) => updateSettings({ fotoFrist: Number(e.target.value) })}>
           {FRISTEN.map(([n, t]) => (
@@ -365,17 +357,17 @@ function Speicher({ settings }: { settings: Settings }) {
       {gesichert.length > 0 &&
         (frage === 'alle' ? (
           <div className="del-frage">
-            <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>Alle {gesichert.length} gesicherten Fotos löschen?</span>
+            <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>Alle {gesichert.length} gesendeten Fotos löschen?</span>
             <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
               Abbrechen
             </button>
-            <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(gesichert.map((f) => f.id), 'Gesicherte Fotos gelöscht')}>
+            <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(gesichert.map((f) => f.id), 'Gesendete Fotos gelöscht')}>
               Löschen
             </button>
           </div>
         ) : (
           <button className="btn btn-secondary btn-danger" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16 }} onClick={() => setFrage('alle')}>
-            Alle gesicherten Fotos löschen
+            Alle gesendeten Fotos löschen
           </button>
         ))}
     </>

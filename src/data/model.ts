@@ -17,6 +17,7 @@ export interface Projekt {
   objOn: boolean; // Objekte (Häuser, Baufelder) im Protokoll
   objekte: Objekt[];
   sort: number;
+  letzteBk?: number; // höchste vergebene Protokollnummer: gelöschte Nummern werden nicht neu vergeben
   createdAt: number;
 }
 
@@ -109,7 +110,7 @@ export interface Kontrolle {
   bk: string; // Protokollnummer, z.B. P1002-BK-014
   status: KontrollStatus;
   objekt?: string;
-  polier?: string;
+  polier?: string; // Stand beim Anlegen; massgebend ist bis zur Unterschrift der Polier aus Projekt/Objekt (polierOf)
   bauteil: string;
   plan?: string;
   planIndex?: string;
@@ -128,6 +129,7 @@ export interface Kontrolle {
   skizzen?: Record<string, Zeichnung>; // ältere Form: Skizze zur Anmerkung pro Prüfpunkt
   zeilen: BemerkungsZeile[];
   ergebnis?: Ergebnis;
+  ergebnisAuto?: boolean; // Beurteilung ist ein Vorschlag aus der Checkliste (noch nicht von Hand gewählt)
   massnahme?: Massnahme;
   pendenzen: Pendenz[]; // nicht mehr verwendet (Designentscheid: keine separate Pendenzenliste), für alte Daten behalten
   bloecke?: BlockCfg[];
@@ -163,4 +165,5 @@ export interface Settings {
   lastBackup?: number;
   fotoFrist?: number; // gesicherte Fotos nach so vielen Tagen löschen; 0 = nie (Standard 30)
   mailGrenzeMb?: number; // Warnung, wenn der Versand grösser ist (Standard 15)
+  einrichtenAus?: boolean; // Liste «Einrichten» auf der Startseite ausgeblendet
 }

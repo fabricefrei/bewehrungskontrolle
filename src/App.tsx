@@ -4,7 +4,9 @@ import { db, DEFAULT_SETTINGS, getSettings, requestPersistence } from './data/db
 import { fotosAufraeumen } from './lib/fotos';
 import { useToast } from './ui/Toast';
 import { applyTheme } from './styles/themes';
-import { goBack as routeBack, navigate, useRoute, type Route } from './ui/route';
+import { goBack as routeBack, navigate, useRoute, zurueck, type Route } from './ui/route';
+import { Fehlergrenze, NeuLaden } from './ui/Fehler';
+import { useSpeicherStand } from './ui/status';
 import { ProjekteScreen } from './screens/ProjekteScreen';
 import { ProjektScreen } from './screens/ProjektScreen';
 import { KontrolleScreen } from './screens/KontrolleScreen';
@@ -31,12 +33,31 @@ function useOnline() {
   return on;
 }
 
+/** Meldet, wenn im Hintergrund eine neue Version der App aktiv wurde (nicht bei der ersten Installation) */
+function useNeueVersion() {
+  const [neu, setNeu] = useState(false);
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    let hatte = !!sw.controller;
+    const on = () => {
+      if (hatte) setNeu(true);
+      hatte = true;
+    };
+    sw.addEventListener('controllerchange', on);
+    return () => sw.removeEventListener('controllerchange', on);
+  }, []);
+  return neu;
+}
+
 let aufgeraeumt = false;
 
 export default function App() {
   const route = useRoute();
   const toast = useToast();
   const online = useOnline();
+  const neueVersion = useNeueVersion();
+  const speicher = useSpeicherStand();
   const settings = useLiveQuery(() => db.settings.get('settings'), []) ?? DEFAULT_SETTINGS;
   const projektQ = useLiveQuery(() => (route.name === 'projekt' ? db.projekte.get(route.id) : undefined), [route]);
   const projekt = route.name === 'projekt' && projektQ?.id === route.id ? projektQ : undefined;
@@ -53,7 +74,7 @@ export default function App() {
     aufgeraeumt = true;
     getSettings()
       .then(fotosAufraeumen)
-      .then(({ bald }) => bald && toast(bald === 1 ? '1 gesichertes Foto wird in den nächsten Tagen gelöscht (Einstellungen → Speicher)' : bald + ' gesicherte Fotos werden in den nächsten Tagen gelöscht (Einstellungen → Speicher)'))
+      .then(({ bald }) => bald && toast(bald === 1 ? '1 gesendetes Foto wird in den nächsten Tagen gelöscht (Einstellungen → Speicher)' : bald + ' gesendete Fotos werden in den nächsten Tagen gelöscht (Einstellungen → Speicher)'))
       .catch(() => {});
   }, [toast]);
 
@@ -61,7 +82,8 @@ export default function App() {
   const tabsOn = route.name !== 'kontrolle' && !(route.name === 'einstellungen' && route.unterschrift);
 
   let title = 'Projekte';
-  let back: [Route, string] | null = null;
+  // Zurück-Knopf: Ziel und Beschriftung; «schritt» geht genau einen Schritt zurück (dorthin, woher man kam)
+  let back: [Route, string, 'schritt'?] | null = null;
   let body: React.ReactNode = null;
 
   switch (route.name) {
@@ -87,7 +109,7 @@ export default function App() {
         back = closed ? [editor, 'Protokoll'] : [editor, 'Bearbeiten'];
         body = <PdfScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;
       } else if (view === 'durchsicht') {
-        if (kontrolle.status === 'abgeschlossen') title = 'Abschliessen und senden';
+        if (kontrolle.status === 'abgeschlossen') title = 'Protokoll senden';
         else if (!closed) {
           // Wie im Prototyp ohne Zurück-Knopf: zurück nur über «Zurück zur Bearbeitung»
           title = 'Durchsicht und Unterschrift';
@@ -108,7 +130,8 @@ export default function App() {
     case 'einstellungen':
       if (route.unterschrift) {
         title = 'Unterschrift hinterlegen';
-        back = [{ name: 'einstellungen' }, 'Einstellungen'];
+        // Erreichbar aus den Einstellungen und aus der Durchsicht: zurück dorthin, woher man kam
+        back = [{ name: 'einstellungen' }, 'Zurück', 'schritt'];
         body = <UnterschriftScreen wer="hinterlegen" settings={settings} />;
         break;
       }
@@ -124,7 +147,9 @@ export default function App() {
   }
 
   const goBack = () => {
-    if (back) routeBack(back[0]);
+    if (!back) return;
+    if (back[2]) zurueck(back[0]);
+    else routeBack(back[0]);
   };
 
   return (
@@ -143,13 +168,22 @@ export default function App() {
             <span className="nur-gross">Offline</span>
           </span>
         )}
-        <span className="muted topbar-status" title="Alles lokal gespeichert" aria-label="gespeichert" role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
-          <i className="ph ph-check" style={{ fontSize: 18 }} aria-hidden />
-          <span className="nur-gross">gespeichert</span>
-        </span>
+        {speicher === 'fehler' ? (
+          <span className="topbar-status" title="Die letzte Änderung konnte nicht gespeichert werden" aria-label="nicht gespeichert" role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 500, color: 'var(--bad-ink)' }}>
+            <i className="ph ph-warning" style={{ fontSize: 18 }} aria-hidden />
+            <span className="nur-gross">nicht gespeichert</span>
+          </span>
+        ) : (
+          <span className="muted topbar-status" title="Alles lokal gespeichert" aria-label={speicher === 'speichert' ? 'speichert' : 'gespeichert'} role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+            <i className={'ph ' + (speicher === 'speichert' ? 'ph-dots-three' : 'ph-check')} style={{ fontSize: 18 }} aria-hidden />
+            <span className="nur-gross">{speicher === 'speichert' ? 'speichert …' : 'gespeichert'}</span>
+          </span>
+        )}
       </header>
 
-      {body}
+      {neueVersion && <NeuLaden leiste text="Eine neue Version der App ist bereit. Deine Eingaben sind gespeichert." />}
+      {/* key: nach einem Fehler setzt der Wechsel auf einen anderen Screen das Auffangnetz zurück */}
+      <Fehlergrenze key={route.name + ('id' in route ? route.id : '')}>{body}</Fehlergrenze>
 
       {tabsOn && (
         <nav className="tabbar">

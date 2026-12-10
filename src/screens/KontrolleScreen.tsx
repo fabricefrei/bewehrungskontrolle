@@ -11,7 +11,9 @@ import {
   bloeckeOf,
   geprueft,
   hatMangel,
+  mitVorschlag,
   offenePunkte,
+  polierUnterschrieben,
   projektSummary,
   toCfg,
   unterschrieben,
@@ -22,6 +24,7 @@ import {
 import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
+import { setSpeicherStand } from '../ui/status';
 import { BemBlock, CheckBlock, ErgBlock, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
 import { FotosBereich } from './kontrolle/Fotos';
 
@@ -31,31 +34,51 @@ import { FotosBereich } from './kontrolle/Fotos';
 // Der Editor arbeitet auf einer lokalen Kopie und speichert verzögert in die Datenbank,
 // damit beim Tippen nichts verloren geht und der Cursor nicht springt.
 
-/** Lokale Kopie der Kontrolle, die verzögert gespeichert wird */
-function useAutosave(initial: Kontrolle): [Kontrolle, Upd, () => Promise<unknown>] {
+/**
+ * Lokale Kopie der Kontrolle, die verzögert gespeichert wird.
+ * «onVisaWeg» meldet, wenn eine Änderung die eigene Unterschrift entfernt hat.
+ */
+function useAutosave(initial: Kontrolle, onVisaWeg: () => void, onFehler: () => void): [Kontrolle, Upd, () => Promise<unknown>] {
   const [k, setK] = useState(initial);
   const current = useRef(initial);
   const pending = useRef<Kontrolle | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const melden = useRef({ onVisaWeg, onFehler });
+  melden.current = { onVisaWeg, onFehler };
 
-  const flush = useCallback(() => {
+  const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
     const p = pending.current;
-    if (!p) return Promise.resolve();
+    if (!p) return;
     pending.current = null;
-    return db.kontrollen.put(p);
+    try {
+      await db.kontrollen.put(p);
+      if (!pending.current) setSpeicherStand('ok');
+    } catch {
+      // Nicht gespeichert (z.B. Speicher voll): Stand behalten, oben anzeigen und beim nächsten Speichern erneut versuchen
+      if (!pending.current) pending.current = p;
+      setSpeicherStand('fehler');
+      melden.current.onFehler();
+    }
   }, []);
 
   const upd = useCallback<Upd>(
     (patch) => {
       const cur = current.current;
-      // Ein unterschriebener Entwurf wird nicht verändert: bearbeitet wird eine neue Revision
-      if (unterschrieben(cur)) return;
-      const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
+      // Hat der Polier unterschrieben, wird der Entwurf nicht verändert: bearbeitet wird eine neue Revision
+      if (polierUnterschrieben(cur)) return;
+      let next: Kontrolle = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
+      // Die eigene Unterschrift (oder der Vermerk «nicht anwesend») gilt nur für den unterschriebenen Stand: eine Änderung entfernt sie
+      if (unterschrieben(cur)) {
+        next = { ...next, ing: undefined, unt: undefined };
+        melden.current.onVisaWeg();
+      }
+      next = mitVorschlag(cur, next);
       if (next.status === 'vorbereitet') next.status = 'entwurf';
       current.current = next;
       pending.current = next;
       setK(next);
+      setSpeicherStand('speichert');
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 400);
     },
@@ -88,8 +111,14 @@ const BODY: Record<BlockTyp, (p: BausteinProps) => React.ReactNode> = {
 
 export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
-  const [k, upd, flush] = useAutosave(kontrolle);
-  const signiert = unterschrieben(k);
+  const [k, upd, flush] = useAutosave(
+    kontrolle,
+    () => toast('Unterschrift entfernt – nach dem Ändern neu unterschreiben'),
+    () => toast('Speichern fehlgeschlagen. Speicher voll? Einstellungen → Speicher (Fotos)'),
+  );
+  // Gesperrt ist der Entwurf erst, wenn der Polier unterschrieben hat
+  const signiert = polierUnterschrieben(k);
+  const [busy, setBusy] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   // Projektdaten und Kontrollbemerkungen sind standardmässig zugeklappt
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim(), bem: true }));
@@ -157,6 +186,8 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     navigate({ name: 'kontrolle', id: k.id, view });
   };
   const neueVersion = async () => {
+    if (busy) return;
+    setBusy(true);
     const rev = await neueRevision(k);
     toast('Unterschriebene Version «' + k.bk + '» gespeichert');
     navigate({ name: 'kontrolle', id: rev.id }, true);
@@ -165,9 +196,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   return (
     <div className="ed">
       <div className="ed-bar">
-        <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Blöcke" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
+        <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Inhalt" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
           <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
-          <span className="nur-gross">Blöcke</span>
+          <span className="nur-gross">Inhalt</span>
         </button>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -188,8 +219,8 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
       {signiert && (
         <div className="hint-bar" style={{ margin: 0, borderRadius: 0, borderWidth: '0 0 var(--bw)' }}>
           <i className="ph ph-signature" style={{ fontSize: 22 }} aria-hidden />
-          <span style={{ flex: 1 }}>Unterschrieben. Zum Ändern wird eine neue Version ohne Unterschriften angelegt; die unterschriebene bleibt gespeichert.</span>
-          <button className="btn btn-primary btn-48" onClick={neueVersion}>
+          <span style={{ flex: 1 }}>Vom Polier unterschrieben. Zum Ändern wird eine neue Version ohne Unterschriften angelegt; die unterschriebene bleibt gespeichert.</span>
+          <button className="btn btn-primary btn-48" disabled={busy} onClick={neueVersion}>
             Neue Version bearbeiten
           </button>
         </div>
@@ -200,7 +231,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         {navOpen && (
           <nav aria-label="Sprungliste" className="jump">
             <div className="caps muted" style={{ padding: '14px 16px 8px' }}>
-              Blöcke
+              Inhalt
             </div>
             {bloecke.map((b, i) => {
               const st = blockStand(b, k, projekt);
@@ -258,7 +289,6 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                         ) : (
                           <h2 className="block-title">{b.titel}</h2>
                         )}
-                        {b.pflicht && <span className="badge">Pflicht</span>}
                       </div>
                       {st && b.id !== 'zeit' && (
                         <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', color: STAND_SYM[st][2], paddingRight: 4 }}>
@@ -282,31 +312,30 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                       <span className="icon-btn" aria-hidden>
                         <i className={'ph ' + (isCollapsed ? 'ph-caret-down' : 'ph-caret-up')} style={{ fontSize: 22 }} />
                       </span>
-                      <button
-                        className="icon-btn"
-                        aria-label="Block-Menü"
-                        aria-expanded={menuFor === b.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setMenuFor(menuFor === b.id ? null : b.id);
-                        }}
-                        style={{ fontSize: 24 }}
-                      >
-                        ⋯
-                      </button>
+                      {/* Menü nur bei angefügten Bausteinen: die festen Blöcke brauchen keines */}
+                      {b.baustein && (
+                        <button
+                          className="icon-btn"
+                          aria-label="Baustein-Menü"
+                          aria-expanded={menuFor === b.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuFor(menuFor === b.id ? null : b.id);
+                          }}
+                          style={{ fontSize: 24 }}
+                        >
+                          ⋯
+                        </button>
+                      )}
                     </div>
                     {menuFor === b.id && (
                       <div className="block-menu">
-                        {!b.pflicht && (
-                          <button className="btn btn-secondary btn-48" onClick={() => hide(b)}>
-                            Ausblenden
-                          </button>
-                        )}
-                        {b.baustein && (
-                          <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
-                            Duplizieren
-                          </button>
-                        )}
+                        <button className="btn btn-secondary btn-48" onClick={() => hide(b)}>
+                          Ausblenden
+                        </button>
+                        <button className="btn btn-secondary btn-48" onClick={() => duplizieren(b)}>
+                          Duplizieren
+                        </button>
                         <button
                           className="btn btn-secondary btn-48"
                           onClick={() => {
@@ -316,11 +345,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                         >
                           Titel ändern
                         </button>
-                        {b.baustein && (
-                          <button className="btn btn-secondary btn-48 btn-danger" onClick={() => loeschen(b)}>
-                            Löschen
-                          </button>
-                        )}
+                        <button className="btn btn-secondary btn-48 btn-danger" onClick={() => loeschen(b)}>
+                          Löschen
+                        </button>
                       </div>
                     )}
                     {isCollapsed ? (
@@ -367,9 +394,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
             Zur Durchsicht
           </button>
         ) : (
-          <button className="btn btn-primary" onClick={() => setCloseAsk(true)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-            <span className="nur-gross">Protokoll abschliessen</span>
-            <span className="nur-handy">Abschliessen</span>
+          // Sind noch Punkte offen, fragt ein Dialog nach; sonst geht es direkt zur Durchsicht
+          <button className="btn btn-primary" onClick={() => (offen.length ? setCloseAsk(true) : wechsle('durchsicht'))} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            Zur Unterschrift
           </button>
         )}
       </div>
@@ -378,44 +405,34 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setCloseAsk(false)}>
           <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="close-title" style={{ width: 'min(560px, 100%)', gap: 18 }}>
             <div className="dialog-title" id="close-title">
-              Protokoll abschliessen?
+              Noch nicht alles ausgefüllt
             </div>
-            {offen.length ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--warn-ink)' }}>{offen.length === 1 ? '1 Punkt ist noch offen:' : offen.length + ' Punkte sind noch offen:'}</span>
-                <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--color-divider)' }}>
-                  {offen.map((x) => (
-                    <div key={x.text} className="issue-row">
-                      <span style={{ fontSize: 16 }}>{x.text}</span>
-                      <button
-                        className="btn btn-ghost"
-                        style={{ height: 44, fontSize: 15 }}
-                        onClick={() => {
-                          setCloseAsk(false);
-                          jumpTo(x.block);
-                        }}
-                      >
-                        Springen ›
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <span className="muted" style={{ fontSize: 14 }}>
-                  Offene Prüfpunkte erscheinen im Protokoll als «nicht geprüft».
-                </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--warn-ink)' }}>{offen.length === 1 ? '1 Punkt ist noch offen:' : offen.length + ' Punkte sind noch offen:'}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--color-divider)' }}>
+                {offen.map((x) => (
+                  <div key={x.text} className="issue-row">
+                    <span style={{ fontSize: 16 }}>{x.text}</span>
+                    <button
+                      className="btn btn-ghost"
+                      style={{ height: 44, fontSize: 15 }}
+                      onClick={() => {
+                        setCloseAsk(false);
+                        jumpTo(x.block);
+                      }}
+                    >
+                      Springen ›
+                    </button>
+                  </div>
+                ))}
               </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16 }}>
-                <i className="ph ph-check-circle" style={{ fontSize: 24, color: 'var(--ok-ink)' }} aria-hidden />
-                Alle Felder sind ausgefüllt.
-              </div>
-            )}
+            </div>
             <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Das Protokoll öffnet sich in der Vorschau. Dort geht ihr die Punkte gemeinsam durch und unterschreibt in den vorgesehenen Feldern.
+              Als Nächstes geht ihr das Protokoll gemeinsam durch und unterschreibt. Abgeschlossen ist es erst danach.
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-                {offen.length ? 'Trotzdem zur Unterschrift' : 'Zur Unterschrift'}
+                Trotzdem zur Unterschrift
               </button>
               <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
                 Weiter bearbeiten

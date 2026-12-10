@@ -7,13 +7,15 @@ import { sendeProtokoll } from '../lib/versand';
 import { goBack } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { ZoomUmschalter } from '../ui/ZoomUmschalter';
+import { NeuLaden } from '../ui/Fehler';
+import { istLadefehler } from '../ui/status';
 
 // PDF-Vorschau. Vorlage: Screen «pdf» im Prototyp.
 
 export function PdfScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
   const box = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<{ seiten?: number; fehler?: string }>({});
+  const [state, setState] = useState<{ seiten?: number; fehler?: string; update?: boolean }>({});
   const [zoom, setZoom] = useState(false);
   const closed = k.status === 'abgeschlossen';
 
@@ -27,7 +29,7 @@ export function PdfScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kont
         const seiten = await renderPdf(new Uint8Array(await file.arrayBuffer()), box.current, () => cancelled, zoom ? 2 : 1);
         if (!cancelled) setState({ seiten });
       } catch (e) {
-        if (!cancelled) setState({ fehler: (e as Error).message });
+        if (!cancelled) setState({ fehler: (e as Error).message, update: istLadefehler(e) });
       }
     })();
     return () => {
@@ -44,7 +46,7 @@ export function PdfScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kont
     <div className="ed">
       <div className="ed-scroll pdf-scroll">
         {!state.seiten && !state.fehler && <div className="muted" style={{ padding: 24, textAlign: 'center' }}>PDF wird erzeugt …</div>}
-        {state.fehler && <div className="hint-bar">PDF konnte nicht erzeugt werden: {state.fehler}</div>}
+        {state.fehler && (state.update ? <NeuLaden text="Die App wurde aktualisiert. Für die Vorschau bitte neu laden – deine Eingaben sind gespeichert." /> : <div className="hint-bar">PDF konnte nicht erzeugt werden: {state.fehler}</div>)}
         <ZoomUmschalter zoom={zoom} setZoom={setZoom} />
         <div ref={box} className={'pdf-pages' + (zoom ? ' zoom' : '')} data-seiten={state.seiten ?? ''} />
       </div>

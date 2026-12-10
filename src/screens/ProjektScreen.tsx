@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, fotoGruppe, getSettings, nextBk, startWerte, uid } from '../data/db';
+import { db, fotoGruppe, getSettings, kontrolleAnlegen, startWerte } from '../data/db';
 import { fotoFrist, fotoStand } from '../lib/fotos';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
@@ -48,11 +48,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   };
   // Neue Kontrolle mit Objekt, Bauteil, Plan und Block-Anordnung einer früheren, als vorbereiteter Entwurf
   const alsBasis = async (k: Kontrolle) => {
-    const now = Date.now();
-    const neu: Kontrolle = {
-      id: uid(),
-      projektId: projekt.id,
-      bk: await nextBk(projekt.nr),
+    const neu = await kontrolleAnlegen(projekt, {
       status: 'vorbereitet',
       objekt: k.objekt,
       polier: k.polier,
@@ -65,10 +61,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
       bemerkungen: {},
       zeilen: [],
       pendenzen: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.kontrollen.add(neu);
+    });
     setMenuFor(null);
     toast('Als Entwurf vorbereitet: ' + neu.bk);
   };
@@ -212,7 +205,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {k.status === 'ersetzt' ? (
                       <span className="pill pill-badge" style={{ fontSize: 14 }}>
-                        unterschriebene Fassung · ersetzt durch Revision
+                        frühere Fassung mit Unterschrift · ersetzt durch neuere
                       </span>
                     ) : (
                     <>

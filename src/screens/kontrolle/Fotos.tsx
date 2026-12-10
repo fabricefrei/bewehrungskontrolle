@@ -34,7 +34,7 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h2 className="block-title">Fotos</h2>
           <span className="muted" style={{ fontSize: 14 }}>
-            Nicht Teil des Protokolls. Beim Abschliessen wahlweise mitsenden oder speichern.
+            Nicht Teil des Protokolls. Beim Senden wahlweise mitschicken.
           </span>
         </div>
         {fotos.length > 0 && (

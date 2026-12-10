@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const out = process.argv[2] || HERE + 'out';
@@ -83,17 +83,17 @@ step('Fotos aus der Mediathek: 2 Bilder, Vorschau ' + fDims[0] + '×' + fDims[1]
 await page.screenshot({ path: out + '/41-bausteine.png' });
 
 // Duplizieren und Löschen mit Rückgängig
-await sk.locator('.block-head').getByRole('button', { name: 'Block-Menü' }).click();
+await sk.locator('.block-head').getByRole('button', { name: 'Baustein-Menü' }).click();
 await sk.getByRole('button', { name: 'Duplizieren' }).click();
 expect((await page.locator('[data-block^="skizze-"]').count()) === 2, 'Duplizieren');
 expect((await page.locator('[data-block^="skizze-"] h2').nth(1).innerText()) === 'Skizze (Kopie)', 'Kopie-Titel');
 const kopie = page.locator('[data-block^="skizze-"]').nth(1);
-await kopie.locator('.block-head').getByRole('button', { name: 'Block-Menü' }).click();
+await kopie.locator('.block-head').getByRole('button', { name: 'Baustein-Menü' }).click();
 await kopie.getByRole('button', { name: 'Löschen' }).click();
 expect((await page.locator('[data-block^="skizze-"]').count()) === 1, 'Löschen');
 await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
 expect((await page.locator('[data-block^="skizze-"]').count()) === 2, 'Rückgängig');
-await page.locator('[data-block^="skizze-"]').nth(1).locator('.block-head').getByRole('button', { name: 'Block-Menü' }).click();
+await page.locator('[data-block^="skizze-"]').nth(1).locator('.block-head').getByRole('button', { name: 'Baustein-Menü' }).click();
 await page.locator('[data-block^="skizze-"]').nth(1).getByRole('button', { name: 'Löschen' }).click();
 step('Duplizieren, Löschen, Rückgängig');
 
@@ -110,8 +110,7 @@ step('Nach Neuladen: Reihenfolge, Text, Skizze (' + skPx + ' Pixel), Fotos vorha
 
 // Protokollblatt und PDF
 await page.getByRole('button', { name: 'Alles i.O.' }).click().catch(() => {});
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.getByRole('button', { name: /zur Unterschrift/i }).click();
+await zurUnterschrift(page);
 await page.locator('.blatt').first().waitFor();
 expect((await page.locator('.blatt').count()) === 1, 'Folgeseite mit Fotos vorhanden');
 expect(await page.locator('.blatt .bl-logo').first().isVisible(), 'Logo fehlt im Blatt');

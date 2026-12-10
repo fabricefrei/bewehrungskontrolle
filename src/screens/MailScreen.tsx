@@ -14,7 +14,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
     ['Test-PDF teilen', 'Unten auf «Test-PDF senden» tippen. Im Teilen-Menü die Mail-App wählen, z.B. Samsung E-Mail, Gmail oder Outlook.'],
     ['Eigene Adresse einfügen', `Im Feld «An» lange tippen und «Einfügen» wählen. Die Adresse ${mail} ist bereits kopiert. Dann senden.`],
     ['Mail-App anheften', 'Teilen-Menü erneut öffnen, die Mail-App lange antippen und «Anheften» wählen. Sie steht dann immer zuoberst.'],
-    ['Direktziel nutzen', 'Ab der zweiten Mail zeigt Android dich in der obersten Zeile des Teilen-Menüs als Direktziel. Ein Tipp darauf öffnet die Mail an dich mit dem PDF im Anhang.'],
+    ['Ab dem zweiten Mal schneller', 'Android merkt sich, wem du zuletzt gesendet hast, und zeigt dich zuoberst im Teilen-Menü. Ein Tipp darauf öffnet die Mail an dich mit dem PDF im Anhang.'],
   ];
 
   const copy = async () => {
@@ -56,7 +56,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
         <Eingabe id="mail-adr" className="input big" type="email" value={settings.email} placeholder="name@firma.ch" onWert={(v) => updateSettings({ email: v })} />
       </div>
       <p style={{ margin: 0, fontSize: 18, lineHeight: 1.5 }}>
-        Einmal einrichten: Danach erscheinst du im Teilen-Menü von Android als Direktziel. «Per Mail an mich senden» schickt das PDF dann mit zwei Tipps an <strong>{mail}</strong>.
+        Einmal einrichten: Danach schlägt dich das Teilen-Menü von Android zuoberst vor. «Senden» schickt das PDF dann mit zwei Tipps an <strong>{mail}</strong>.
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', borderTop: 'var(--bw) solid var(--color-divider)' }}>
         {steps.map(([t, x], i) => (

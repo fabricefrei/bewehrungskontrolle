@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const out = process.argv[2] || HERE + 'out';
@@ -103,8 +103,7 @@ step('Bemerkungszeilen: leere direkt weg, sonst Rückfrage');
 
 for (const id of ['u1', 'u2', 'u4', 's1', 'e1', 'h1', 'a1', 'd1']) await page.locator(`[data-punkt="${id}"]`).getByRole('button', { name: 'Kontrolliert' }).click();
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /mit Mängeln/ }).click();
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.getByRole('button', { name: 'Zur Unterschrift' }).click();
+await zurUnterschrift(page);
 await page.locator('.blatt').waitFor();
 expect((await page.locator('header .btn-ghost').count()) === 0, 'Durchsicht hat Zurück-Knopf');
 expect((await page.locator('.ed-foot').innerText()).includes('_Haus 8_Decke 1.OG.pdf'), 'Dateiname fehlt in Fusszeile');
@@ -120,7 +119,7 @@ await page.locator('.blatt').getByText('M. Steiner, Projektleiter Bauingenieur')
 await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
 await draw(page.locator('.sig-area'));
 await page.getByRole('button', { name: 'Bestätigen' }).click();
-await page.getByText('Visa 2/2', { exact: true }).waitFor();
+await page.getByLabel('Unterschriften 2 von 2').waitFor();
 step('Kontrolle durch ohne «Vertreten durch»; Polier unterschreibt');
 
 // Zurück zur Bearbeitung nach Unterschrift → Revision
@@ -128,19 +127,18 @@ await page.getByRole('button', { name: 'Zurück zur Bearbeitung' }).click();
 await page.getByText('Die unterschriebene Version wird als «P1002-BK-001» gespeichert').waitFor();
 await page.getByRole('button', { name: 'Speichern und bearbeiten' }).click();
 await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'P1002-BK-001 Rev. 1');
-expect(!(await page.getByText('Unterschrieben. Zum Ändern').count()), 'Rev. 1 ist gesperrt');
+expect(!(await page.getByText('Vom Polier unterschrieben. Zum Ändern').count()), 'Rev. 1 ist gesperrt');
 step('Zurück nach Unterschrift: Version gespeichert, Bearbeitung in «Rev. 1» ohne Unterschriften');
 const revUrl = page.url();
 await page.goto(B + '#/projekt/p1');
-await page.getByText('unterschriebene Fassung · ersetzt durch Revision').waitFor();
+await page.getByText('frühere Fassung mit Unterschrift · ersetzt durch neuere').waitFor();
 const liste = await page.locator('.content').innerText();
-expect(liste.includes('unterschriebene Fassung · ersetzt durch Revision') && liste.includes('P1002-BK-001 Rev. 1'), 'Liste: ' + liste.slice(0, 400));
+expect(liste.includes('frühere Fassung mit Unterschrift · ersetzt durch neuere') && liste.includes('P1002-BK-001 Rev. 1'), 'Liste: ' + liste.slice(0, 400));
 step('Projekt: Rev. 1 als Entwurf, unterschriebene Fassung unter «Abgeschlossen»');
 
 // Rev. 1 abschliessen
 await page.goto(revUrl);
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
-await page.getByRole('button', { name: /zur Unterschrift/i }).click();
+await zurUnterschrift(page);
 await page.getByRole('button', { name: 'Unterschreiben', exact: true }).click();
 await draw(page.locator('.sig-area'));
 await page.getByRole('button', { name: 'Bestätigen' }).click();
@@ -148,7 +146,7 @@ await page.getByRole('button', { name: 'Polier unterschreiben' }).click();
 await page.getByRole('button', { name: 'Nicht anwesend' }).click();
 await page.getByRole('button', { name: 'Abschliessen', exact: true }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Abschliessen und senden');
+await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
 expect((await page.locator('.blatt').count()) === 0, 'Abschluss-Screen zeigt Blatt');
 await page.screenshot({ path: out + '/app/51-abschliessen.png' });
 step('Nach dem Abschliessen: Screen «Abschliessen und senden» ohne Blatt');

@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { db, updateSettings } from '../data/db';
-import { poliereOf } from '../data/editor';
+import { polierOf } from '../data/editor';
 import type { Kontrolle, Projekt, Settings, Unterschrift } from '../data/model';
 import { alsPng } from '../lib/signatur';
 import { fmtDatum, todayIso } from '../lib/format';
 import { SignaturPad, type SignaturPadApi } from '../ui/SignaturPad';
-import { goBack } from '../ui/route';
+import { goBack, zurueck as schrittZurueck } from '../ui/route';
 import { useToast } from '../ui/Toast';
 
 // Unterschreiben auf dem Tablet. Vorlage: Screen «unterschreiben» im Prototyp.
@@ -23,14 +23,15 @@ export function UnterschriftScreen(props: Props) {
   const toast = useToast();
   const pad = useRef<SignaturPadApi>(null);
   const [anzahl, setAnzahl] = useState(0);
-  // Polier aus der Kontrolle (beim Start aus Projekt/Objekt übernommen), sonst aus dem Projekt
-  const polier = k?.polier || poliereOf(p)[0] || '';
+  // Polier aus dem Projekt bzw. dem Objekt der Kontrolle (auch nach einem Objektwechsel oder einer Änderung im Projekt)
+  const polier = k ? polierOf(k, p) : '';
   // «Vertreten durch» nur beim Polier; ohne erfassten Polier ist es nötig
   const [vertr, setVertr] = useState(wer === 'unt' && (!!k?.unt?.vertreter || !polier));
   const [vertrName, setVertrName] = useState(k?.unt?.vertreter ?? '');
   const [alsHinterlegt, setAlsHinterlegt] = useState(!settings.unterschrift);
 
-  const zurueck = () => (k ? goBack({ name: 'kontrolle', id: k.id, view: 'durchsicht' }) : goBack({ name: 'einstellungen' }));
+  // Hinterlegen ist aus den Einstellungen und aus der Durchsicht erreichbar: zurück dorthin, woher man kam
+  const zurueck = () => (k ? goBack({ name: 'kontrolle', id: k.id, view: 'durchsicht' }) : schrittZurueck({ name: 'einstellungen' }));
   const vertreter = wer === 'unt' && vertr && vertrName.trim() ? vertrName.trim() : undefined;
   const untName = polier || undefined;
 
@@ -80,7 +81,7 @@ export function UnterschriftScreen(props: Props) {
                   <span className="muted">Polier:</span> <strong>{polier}</strong>
                 </>
               ) : (
-                <span className="muted">Kein Polier im Projekt erfasst</span>
+                <span className="muted">{p?.objOn && k?.objekt ? `Für ${k.objekt} ist kein Polier erfasst` : 'Kein Polier im Projekt erfasst'}</span>
               )}
             </span>
             <button role="checkbox" aria-checked={vertr} className="checkbox" disabled={!polier} onClick={() => setVertr(!vertr)}>

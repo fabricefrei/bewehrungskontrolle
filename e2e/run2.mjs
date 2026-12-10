@@ -24,24 +24,25 @@ await page.goto(kUrl + '/unterschrift/unt');
 expect((await page.getByLabel('Polier').innerText()).trim() === 'Polier: Gertrud', 'Polier folgt nicht dem Objekt');
 console.log('✓ Polier folgt dem Objekt (Gertrud)');
 await page.goto(kUrl);
-// Ausblenden, dann Einblenden über Sprungliste
-await page.locator('[data-block="zeit"] .block-head').getByRole('button', { name: 'Block-Menü' }).click();
-await page.locator('[data-block="zeit"]').getByRole('button', { name: 'Ausblenden' }).click();
-expect((await page.locator('[data-block="zeit"]').count()) === 0, 'Ausblenden');
-await page.getByRole('button', { name: 'Blöcke' }).click();
+// Angefügter Baustein: ausblenden, dann einblenden über die Sprungliste
+await page.locator('.anfuegen').getByRole('button', { name: 'Freitext' }).click();
+const ft = page.locator('[data-block^="freitext-"]');
+await ft.locator('.block-head').getByRole('button', { name: 'Baustein-Menü' }).click();
+await ft.getByRole('button', { name: 'Ausblenden' }).click();
+expect((await ft.count()) === 0, 'Ausblenden');
+await page.getByRole('button', { name: 'Inhalt', exact: true }).click();
 await page.getByRole('navigation').getByRole('button', { name: 'Einblenden' }).click();
-expect((await page.locator('[data-block="zeit"]').count()) === 1, 'Einblenden');
+expect((await ft.count()) === 1, 'Einblenden');
 await page.locator('.nav-backdrop').click({ position: { x: 700, y: 600 } });
-console.log('✓ Ausblenden und Einblenden über die Sprungliste');
-// Titel ändern
-await page.locator('[data-block="bem"] .block-head').getByRole('button', { name: 'Block-Menü' }).click();
-await page.locator('[data-block="bem"]').getByRole('button', { name: 'Titel ändern' }).click();
+console.log('✓ Baustein ausblenden und einblenden über die Sprungliste');
+// Titel ändern (nur bei Bausteinen); feste Blöcke haben kein Menü
+await ft.locator('.block-head').getByRole('button', { name: 'Baustein-Menü' }).click();
+await ft.getByRole('button', { name: 'Titel ändern' }).click();
 await page.getByLabel('Titel des Blocks').fill('Bemerkungen vor Ort');
 await page.keyboard.press('Enter');
-expect((await page.locator('[data-block="bem"] h2').innerText()) === 'Bemerkungen vor Ort', 'Titel');
-await page.locator('[data-block="check"] .block-head').getByRole('button', { name: 'Block-Menü' }).click();
-expect((await page.locator('[data-block="check"]').getByRole('button', { name: 'Ausblenden' }).count()) === 0, 'Pflichtblock ausblendbar');
-console.log('✓ Titel ändern; Pflichtblock nicht ausblendbar');
+expect((await ft.locator('h2').innerText()) === 'Bemerkungen vor Ort', 'Titel');
+for (const id of ['projekt', 'zeit', 'check', 'bem', 'erg']) expect((await page.locator(`[data-block="${id}"] .block-head`).getByRole('button', { name: /Menü/ }).count()) === 0, 'Fester Block mit Menü: ' + id);
+console.log('✓ Titel ändern beim Baustein; feste Blöcke ohne Menü');
 await page.waitForTimeout(600);
 await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/projekt/p1');
 console.log('Liste:', await page.getByText(/Punkten geprüft/).first().innerText());

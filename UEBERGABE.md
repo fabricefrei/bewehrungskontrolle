@@ -1,4 +1,4 @@
-# Übergabe – Baukontrolle (Stand 13.10.2026)
+# Übergabe – Baukontrolle (Stand 10.12.2026)
 
 Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit braucht. Ergänzend: `CLAUDE.md` (Kurzregeln, Befehle, Roadmap) und `design/Designentscheidungen.md` (verbindliche Designvorgaben).
 
@@ -23,6 +23,7 @@ Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit brauc
 | – | Handy-Format | ✅ |
 | – | Abgleich mit Prototyp und `Designentscheidungen.md` | ✅ |
 | – | Feedback aus dem ersten Test des Nutzers (10 Punkte + Fotos-Konzept, siehe Abschnitt 10) | ✅ |
+| – | Testbericht und Bewertung des Ablaufs vom 10.12.2026 (28 Punkte, siehe Abschnitt 11) | ✅ |
 | 7 | Hosting (Cloudflare Pages oder Netlify, privates Repo) und Test auf dem echten Tablet | ⬜ offen |
 
 - Branch: `claude/fervent-bardeen-qt662i`. Pull Requests: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (Schritte 2–6, gemergt), fabricefrei/Bewehrungskontrolle-Protokoll-#3 (Handy-Format, Abgleich, Übergabe; gemergt), danach ein neuer PR mit dem Feedback. Ist ein PR gemergt, neue Arbeit auf einem frischen Stand von `main` beginnen und einen neuen PR öffnen.
@@ -35,7 +36,7 @@ npm ci
 npm run dev          # Entwicklungsserver
 npm run build        # Icons generieren (prebuild) + Typprüfung + Build nach dist/
 npm run lint         # 2 bekannte Warnungen (react-refresh in Toast.tsx, ObjektEditor.tsx), 0 Fehler
-npm test             # Vitest, 32 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP)
+npm test             # Vitest, 37 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP)
 npm run icons        # src/styles/icons.css aus den im Code verwendeten ph-…-Klassen erzeugen
 npx vite preview --port 4173 --strictPort   # gebaute App, Voraussetzung für die Browser-Tests
 node e2e/design.mjs  # Browser-Tests, siehe e2e/README.md
@@ -106,23 +107,23 @@ scripts/icons.mjs             Icon-CSS-Generator
 ## 5. Abläufe und Regeln (umgesetzt)
 
 **Editor** (einspaltig, Blöcke in fester Reihenfolge): Projektdaten (zugeklappt) · Datum/Zeit (offen; Datum/Zeit automatisch, Änderung → «nachgetragen am …»; Betonierdatum Heute/Morgen bzw. Montag am Freitag/Datum; Witterung Sonnig/Bewölkt/Regen/Schnee und Temperatur −10…40 mit Slider und ± – beide bei jeder neuen Kontrolle leer) · Checkliste (✓ / Anmerkung / nicht relevant; «Alles i.O.» nur ohne Anmerkungen; pro Prüfpunkt mehrere Anmerkungen, je eine Zeile mit Text oder Skizze, «+ Anmerkung», Löschen mit Rückfrage; ein Chip aus den Häufigen Mängeln füllt die leere Zeile oder gibt eine neue) · Kontrollbemerkungen (zugeklappt; Anmerkungen aus der Checkliste automatisch; eigene Zeilen; Löschen fragt nach, leere Zeilen direkt) · Kontrollbeurteilung (i.O. / mit Mängeln + genau eine Massnahme).
-- Ein Tipp auf die Kopfleiste klappt auf/zu, ausser auf das Menü ⋯ (rechts). Menü: Ausblenden (nicht bei Pflichtblöcken), Duplizieren/Löschen (Bausteine), Titel ändern. Kein Verschieben (Feedback: der Aufbau ist gut so).
+- Ein Tipp auf die Kopfleiste klappt auf/zu. Ein Menü ⋯ haben nur angefügte Bausteine (Ausblenden, Duplizieren, Titel ändern, Löschen); die festen Blöcke haben keines und kein «Pflicht»-Schild. Kein Verschieben (Feedback: der Aufbau ist gut so).
 - Ganz unten «Anfügen» mit Symbolen: Freitext (Text/Zeichnen) und Skizze kommen nach der Kontrollbeurteilung dazu und stehen im Protokoll nach den Kontrollbemerkungen. «Fotos» öffnet den Fotobereich (Kamera, Mediathek) – Fotos sind **nicht** Teil des Protokolls.
 - Hinweis, Visum und Ablage nur in Vorschau/PDF. Keine Pendenzen, keine Vorlagen.
 - Autosave: lokale Kopie, Speichern nach 400 ms und beim Verlassen; vor dem Wechsel zu Durchsicht/Vorschau wird gewartet (`flush`).
 
-**Unterschrift:** «Protokoll abschliessen» → Dialog (offene Punkte mit «Springen ›») → Durchsicht (Blatt mit Visum-Feldern, ohne Zurück-Knopf oben, Dateiname unten).
+**Unterschrift:** «Zur Unterschrift» → Dialog nur bei offenen Punkten (mit «Springen ›») → Durchsicht (Blatt mit Visum-Feldern, ohne Zurück-Knopf oben, Dateiname unten). Der nächste Schritt steht als Hauptknopf in der Fussleiste: «Meine Unterschrift einsetzen» bzw. «Ich unterschreibe» → «Polier unterschreibt» → «Abschliessen»; daneben «Unterschriften n von 2».
 - Kontrolle durch: «Hinterlegte Unterschrift» oder «Unterschreiben», **ohne Vertretung** (wer kontrolliert, trägt den eigenen Namen in «Kontrolliert durch» ein). Alte Daten mit `ing.vertreter` werden weiterhin als «… i.V. von …» angezeigt.
 - Unternehmer: der Polier aus Projekt/Objekt steht fest (keine Eingabe, keine Auswahl); sonst «Vertreten durch» mit Namen → «Name i.V. von Polier». Ohne erfassten Polier ist «Vertreten durch» Pflicht. Dazu «Nicht anwesend», «Verweigert».
 - Unterschriftsfeld: Pointer Events, Stiftdruck, Handballen-Erkennung (nach erstem Stift werden Finger ignoriert), Querformat am Handy als Vollbild.
-- Zurück zur Bearbeitung nach dem Unterschreiben: unterschriebene Fassung bleibt (Status `ersetzt`), Bearbeitung in neuer Revision `Rev. n`. Ein unterschriebener Entwurf ist im Editor gesperrt.
-- Abschliessen (Visa 2/2): Status `abgeschlossen`, Endzeit, Firmenangaben eingefroren → Screen «Abschliessen und senden»: Häkchen «Protokoll (PDF)» (Standard an) und «Fotos (ZIP)» (Standard aus; komprimiert 2000 px/JPEG 80 % oder Originalgrösse), «Fotos nicht löschen» (sonst gilt die Frist aus den Einstellungen), Grösse der Auswahl, Warnung über der Mail-Grenze. Nur zwei Aktionen: «Senden» (Teilen-Menü, z.B. Outlook, OneDrive) und «Später senden» (bleibt in der App, zurück zum Projekt, erscheint auf der Startseite unter «Zu senden»). Die Ansicht bleibt nach dem Senden gleich (nochmals senden, Fotos separat, später senden); «Nochmals senden» in der Projektliste öffnet sie wieder. Dazu klein «PDF ansehen» und «Korrigieren» = neue Revision.
+- Gesperrt ist ein Entwurf erst, wenn der **Polier** unterschrieben hat (`polierUnterschrieben`): dann bleibt die unterschriebene Fassung (Status `ersetzt`), Bearbeitung in neuer Revision `Rev. n`. Hat nur der Ingenieur unterschrieben (oder «nicht anwesend»/«verweigert» vermerkt), bleibt der Editor offen; die erste Änderung entfernt die Visa mit Hinweis (kein `Rev. 1` für einen Tippfehler).
+- Abschliessen (Unterschriften 2 von 2): Dialog mit «Ende der Kontrolle» (Vorschlag jetzt, änderbar; bei einer Kontrolle von einem anderen Tag leer), Status `abgeschlossen`, Firmenangaben eingefroren → Screen «Protokoll senden»: Häkchen «Protokoll (PDF)» (Standard an) und «Fotos mitsenden» (Standard aus); unter «Foto-Optionen»: verkleinert 2000 px/JPEG 80 % oder Originalgrösse, «Fotos nicht löschen» (sonst gilt die Frist aus den Einstellungen). Grösse der Auswahl, Warnung über der Mail-Grenze. Nur zwei Aktionen: «Senden» (Teilen-Menü, z.B. Outlook, OneDrive) und «Später senden» (bleibt in der App, zurück zum Projekt, erscheint auf der Startseite unter «Zu senden»). Die Ansicht bleibt nach dem Senden gleich (nochmals senden, Fotos separat, später senden); «Nochmals senden» in der Projektliste öffnet sie wieder. Dazu klein «PDF ansehen» und «Korrigieren» = neue Revision.
 
 **PDF und Vorschau-Blatt** (gleicher Aufbau): A4, Kopf (Logo oder Firmenname, Adresse rechts), Projektangaben zweispaltig mit «Schlüssel: Wert» auf einer Zeile, **keine Checkliste** (nur ihre Anmerkungen in den Kontrollbemerkungen, mehrere pro Prüfpunkt mit «•» untereinander, Skizzen darunter), Freitext/Skizze, dann am Fuss der Seite Kontrollbeurteilung (Kästchen mit Kreuz, nur gewählte Massnahme), Hinweis, Visum, Ablage; Fusszeile Dateiname + «Seite x von y». Keine Fotos. Entwürfe tragen «ENTWURF». Passt der Fussbereich nicht auf Seite 1, beginnt er oben auf Seite 2.
 
 **Dateiname:** `JJJJMMTT_Projekt_Objekt_Bauteil.pdf`, z.B. `20261008_Linden_Haus 8_Decke 1.OG.pdf` (Kürzel ersetzt den Projektnamen; Leerschläge bleiben, nur unzulässige Zeichen `\ / : * ? " < > | _` fallen weg). Fotos: `Linden_Haus 8_Decke 1.OG_01.jpg` …, ZIP `…_Fotos.zip` (ohne Datum).
 
-**Versand:** `navigator.share({ files, title, text })`; eigene Adresse vorher in die Zwischenablage; nach erfolgreichem Teilen `sentAt` (wenn das Protokoll dabei war). Fotos als ZIP; Chrome auf Android teilt keine ZIP-Dateien (`canShare` → false), dann gehen die Fotos einzeln als JPEG mit. Fallback am PC (kein Teilen): Download von PDF und ZIP.
+**Versand:** `navigator.share({ files, title, text })`; eigene Adresse vorher in die Zwischenablage; nach erfolgreichem Teilen `sentAt` (wenn das Protokoll dabei war). Die Dateien werden **vor** dem Tipp aufbereitet (`sendungVorbereiten`: PDF, verkleinerte Fotos), weil der Browser das Teilen nur rund 5 s nach dem Tipp erlaubt. Chrome auf Android teilt keine ZIP-Dateien und höchstens 10 Dateien bzw. 50 MB pro Vorgang: die Fotos gehen einzeln als JPEG mit, bei mehr in mehreren Teilen («Senden · Teil 1 von 2», ein Tipp pro Teil, `pakete()`). Lehnt der Browser ab, erscheint eine Meldung (kein stiller Download). Fallback am PC (kein Teilen): Download von PDF und ZIP.
 
 **Fotos:** Original in IndexedDB, dazu Vorschau. Status pro Foto «nicht gesichert» / «gesichert» (einmal geteilt oder gespeichert). Gesicherte Fotos werden beim App-Start nach der Frist gelöscht (Einstellungen → Speicher: 7/14/30/60/90 Tage oder nie), ausser bei «Fotos nicht löschen» (pro Kontrolle, im Abschluss-Screen und in Einstellungen → Speicher); nicht gesicherte nie. Hinweis beim Start, wenn in den nächsten 3 Tagen Fotos gelöscht werden. Listen zeigen z.B. «12 Fotos · werden am 15.11. gelöscht». Einstellungen → Speicher: Gesamtgrösse, Liste pro Kontrolle nach Grösse, Löschen pro Kontrolle, «Alle gesicherten Fotos löschen», Mail-Grenze. Fotos sind nicht in der JSON-Sicherung. Fotos ohne Kontrolle (gelöschter Entwurf, Projekt) räumt der Start auf.
 
@@ -153,12 +154,12 @@ scripts/icons.mjs             Icon-CSS-Generator
 ## 8. Tests
 
 - **Unit (Vitest, `npm test`):** `src/data/editor.test.ts`, `src/pdf/protokoll.test.ts` (echtes PDF erzeugen und zurücklesen), `src/lib/signatur.test.ts`, `src/lib/versand.test.ts`, `src/lib/fotos.test.ts` (Löschfrist, Listen-Text, CRC des ZIP).
-- **Browser (`e2e/`):** `design.mjs` prüft die Designentscheide, `feedback.mjs` die Punkte aus dem Feedback (inkl. ZIP-Inhalt, Löschen nach Frist, Migration alter Fotos); `run1`–`run6`, `shots` decken Editor, Unterschriften, PDF/Versand/Offline, Bausteine und Handy ab. Anleitung in `e2e/README.md`.
+- **Browser (`e2e/`):** `design.mjs` prüft die Designentscheide, `feedback.mjs` die Punkte aus dem Feedback (inkl. ZIP-Inhalt, Löschen nach Frist, Migration alter Fotos), `befunde.mjs` die Punkte aus Abschnitt 11 (Polier, Senden in Teilen wie auf Android, Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz); `run1`–`run6`, `shots` decken Editor, Unterschriften, PDF/Versand/Offline, Bausteine und Handy ab. Anleitung in `e2e/README.md`.
 - Vor jedem Push: `npm run lint && npm test && npm run build`, dann die Browser-Tests gegen `vite preview`.
 
 ## 9. Nächste Schritte
 
-1. Schritt 7: Hosting (Cloudflare Pages oder Netlify; Build `npm run build`, Ausgabe `dist/`, `base: './'`), danach Test auf dem Samsung-Tablet: PWA installieren, offline (Flugmodus), Stift (Druck, Handballen), Teilen-Menü an die Mail-App (kommt der Betreff an?), Kamera und Fotos (Teilen der JPEGs an die Mail-App, ZIP speichern, Grösse), Cursor in den Textfeldern, Datums-/Zeitformat de-CH, Sonnenlicht-Modus draussen, Sicherung exportieren/importieren.
+1. Schritt 7: Hosting (Cloudflare Pages oder Netlify; Build `npm run build`, Ausgabe `dist/`, `base: './'`), danach Test auf dem Samsung-Tablet: PWA installieren, offline (Flugmodus), Stift (Druck, Handballen; **Skizze: senkrechte Striche zeichnen** – siehe Abschnitt 11), Teilen-Menü an die Mail-App (kommt der Betreff an?), Kamera und Fotos (bleibt das Foto, wenn Android die App im Hintergrund beendet? Senden mit 5, 9 und 12 Fotos, Grösse), Cursor in den Textfeldern, Datums-/Zeitformat de-CH, Sonnenlicht-Modus draussen, Sicherung exportieren/importieren.
 
 ## 10. Feedback aus dem ersten Test (Feedback.docx) – Umsetzung
 
@@ -183,3 +184,37 @@ scripts/icons.mjs             Icon-CSS-Generator
 Diese Entscheide sind neuer als `design/Designentscheidungen.md` und gehen dort vor, wo sie widersprechen (Checkliste im PDF, Ziehgriff, Baustein «Fotos» mit Folgeseiten, «Vertreten durch» bei beiden Unterschriften).
 
 Offen bzw. bewusst so gelöst: Leerschläge im Dateinamen bleiben echte Leerschläge (im Beispiel des Nutzers stand «Decke-1OG» mit Bindestrich – falls Bindestriche gewünscht sind, nur `dateiStamm` anpassen). Bildtexte alter Fotos gehen bei der Übernahme verloren (Fotos haben keinen Text mehr).
+
+## 11. Testbericht und Bewertung vom 10.12.2026 – Umsetzung
+
+Grundlage: die Projekt-Dokumente «Testbericht 2026-12-10» (Fehler) und «Bewertung Arbeitsablauf und Design 2026-12-10» (Bedienung). Alle Punkte sind umgesetzt; `e2e/befunde.mjs` prüft sie. Diese Entscheide sind neuer als die Abschnitte 5 und 10 und gehen dort vor, wo sie widersprechen.
+
+| Punkt | Umsetzung |
+|---|---|
+| Senden mit vielen Fotos | Dateien vor dem Tipp aufbereiten; Pakete zu höchstens 10 Dateien / 45 MB, ein Tipp pro Teil; Meldung statt stillem Download; Mailtext ohne ZIP, wenn die Fotos einzeln mitgehen (`lib/versand.ts`) |
+| PDF-Fehler nach App-Update | Hinweis «Neue Version bereit – Neu laden» (Service Worker `controllerchange`, `App.tsx`); schlägt das Nachladen fehl, bietet der Screen «Neu laden» an (`ui/Fehler.tsx`, `istLadefehler`) |
+| Polier | Bis zum Visum massgebend ist Projekt/Objekt (`polierOf`), nicht der Stand beim Anlegen. Objekt ohne Polier: keiner, «Vertreten durch» ist Pflicht. Ohne Objekte gilt ein Polier (nur einer erfassbar) |
+| «Hinterlegen» aus der Durchsicht | führt zurück zur Durchsicht (`zurueck()` in `route.ts`) |
+| Endzeit | im Abschliessen-Dialog änderbar; an einem anderen Tag leer |
+| Protokollnummern | `kontrolleAnlegen` (Transaktion) merkt sich `Projekt.letzteBk`: keine Wiederverwendung nach dem Löschen, kein Doppel bei zwei Tipps |
+| Lange Bemerkung im PDF | Zeile höher als eine Seite wird über mehrere Seiten geführt («(Fortsetzung)») |
+| Auffangnetz | `Fehlergrenze` um jeden Screen; Anzeige oben rechts zeigt «speichert …» / «gespeichert» / «nicht gespeichert» (`ui/status.ts`), Autosave fängt Fehler ab und versucht es erneut |
+| Doppeltipp | Knöpfe gesperrt, solange gespeichert wird; `neueRevision` liefert einen vorhandenen Entwurf der Revision |
+| Sortieren nach Import | Reihenfolge wird neu durchnummeriert |
+| Import | Rückfrage, wenn Einträge ersetzt würden; Einstellungen des Geräts bleiben, ausser mit Häkchen (`ui/useImport.tsx`) |
+| Feld «Kürzel» | entfernt (ohne Funktion) |
+| Begriffe | «Zur Unterschrift» → «Abschliessen» → «Protokoll senden»; «Inhalt» statt «Blöcke»; «Unterschriften n von 2» statt «Visa»; Fotos «noch nicht gesendet» / «gesendet» statt «gesichert» |
+| Erste Einrichtung | Liste «Einrichten» auf der Startseite (Name und Firma, Unterschrift, Mail), bis alles erledigt oder ausgeblendet ist |
+| Sperre nach Unterschrift | erst nach der Unterschrift des Poliers (siehe Abschnitt 5) |
+| Durchsicht | nächster Schritt als Hauptknopf in der Fussleiste; am Handy das Blatt als lesbare Liste (15 px, einspaltig) statt verkleinertes A4, ohne «Vergrössern» |
+| Beurteilung | Vorschlag aus der Checkliste (`mitVorschlag`, `Kontrolle.ergebnisAuto`): alles i.O. → «i.O.», Anmerkung → «mit Mängeln» ohne Massnahme (die wird bewusst gewählt); ein Tipp bestätigt den Vorschlag |
+| Senden-Screen | ein Häkchen «Fotos mitsenden», Rest unter «Foto-Optionen»; ein Satz, was beim Senden passiert; Link zur Mail-Einrichtung, solange sie fehlt |
+| Checkliste | Symbole mit Wort darunter: «i.O.», «Anmerkung», «entfällt» |
+| Editor | Menü ⋯ nur bei Bausteinen, kein «Pflicht»-Schild |
+| Startseite | «+ Neues Projekt» sichtbar neben ⋯ |
+| Meldungen | mittig über der Fussleiste, schmaler |
+
+Nicht in dieser Umgebung prüfbar, am Tablet zu bestätigen:
+- **Skizze mit dem Stift:** `touch-action: pan-y` gilt auf Android auch für den Stift. `Zeichenfeld.tsx` unterbindet das Scrollen jetzt, solange ein Strich läuft (`touchstart`/`touchmove` mit `preventDefault`). Ob senkrechte Striche damit sauber gezeichnet werden, zeigt erst das Gerät.
+- **Teilen:** Die Grenze von 10 Dateien / 50 MB stammt aus dem Chromium-Quellcode (`kMaxSharedFileCount`, `kMaxSharedFileBytes`); im Test ist sie nachgestellt.
+- **Kamera:** Android kann die App im Hintergrund beenden, während die Kamera offen ist.

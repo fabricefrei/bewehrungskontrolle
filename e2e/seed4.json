@@ -1,0 +1,25 @@
+{
+ "app": "baukontrolle",
+ "version": 1,
+ "exportedAt": "2026-10-13T08:00:00Z",
+ "projekte": [
+  {
+   "id": "p2",
+   "nr": "P3000",
+   "name": "Anderes Projekt",
+   "kurz": "Anders",
+   "unt": "Bau AG",
+   "planOn": false,
+   "objOn": false,
+   "objekte": [
+    {
+     "name": "",
+     "polier": "Kurt"
+    }
+   ],
+   "sort": -1,
+   "createdAt": 2
+  }
+ ],
+ "kontrollen": []
+}

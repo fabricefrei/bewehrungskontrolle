@@ -75,12 +75,22 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
       pid = null;
       commit();
     };
+    // Auf Android scrollt auch der Stift die Seite (touch-action gilt für Finger und Stift). Läuft ein Strich,
+    // wird das Scrollen dieser Berührung unterbunden; der Finger (kein Strich) scrollt weiterhin.
+    // Am echten Tablet noch zu bestätigen: im Test-Browser lässt sich Stift-Scrollen nicht nachstellen.
+    const keinScroll = (e: TouchEvent) => {
+      if (cur && e.cancelable) e.preventDefault();
+    };
+    c.addEventListener('touchstart', keinScroll, { passive: false });
+    c.addEventListener('touchmove', keinScroll, { passive: false });
     c.addEventListener('pointerdown', down);
     c.addEventListener('pointermove', move);
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
     return () => {
       ro.disconnect();
+      c.removeEventListener('touchstart', keinScroll);
+      c.removeEventListener('touchmove', keinScroll);
       c.removeEventListener('pointerdown', down);
       c.removeEventListener('pointermove', move);
       c.removeEventListener('pointerup', up);

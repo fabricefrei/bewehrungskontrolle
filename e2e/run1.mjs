@@ -83,7 +83,7 @@ await page.screenshot({ path: out + '/02-zeit.png' });
 step('Datum/Zeit: ' + (await zeit.getByText(/Betonierdatum ·/).innerText()) + ', ' + (await zeit.getByText(/Temperatur ·/).innerText()));
 
 // Abschliessen-Dialog: offene Punkte und Springen
-await page.getByRole('button', { name: 'Protokoll abschliessen' }).click();
+await page.locator('.ed-foot').getByRole('button', { name: 'Zur Unterschrift' }).click();
 const dlg = page.getByRole('dialog');
 const dTxt = await dlg.innerText();
 if (!dTxt.includes('6 Prüfpunkte nicht geprüft')) throw new Error('Dialog: ' + dTxt);
@@ -94,10 +94,9 @@ const top = await page.locator('[data-block="check"]').evaluate((el) => el.getBo
 if (Math.abs(top) > 30) throw new Error('Nicht zur Checkliste gesprungen: ' + top);
 step('Abschliessen-Dialog listet offene Punkte, Springen scrollt zur Checkliste');
 
-// Block-Menü: Reihenfolge ist fest (kein Verschieben)
-const bemHead = page.locator('[data-block="bem"] .block-head');
-await bemHead.getByRole('button', { name: 'Block-Menü' }).click();
-if (await page.locator('[data-block="bem"]').getByRole('button', { name: 'Nach oben' }).count()) throw new Error('Verschieben noch möglich');
+// Feste Blöcke haben kein Menü (kein Verschieben, Ausblenden oder Umbenennen) und kein «Pflicht»-Schild
+if (await page.locator('[data-block="bem"] .block-head').getByRole('button', { name: /Menü/ }).count()) throw new Error('Fester Block hat ein Menü');
+if (await page.locator('.ed-blocks .badge', { hasText: 'Pflicht' }).count()) throw new Error('«Pflicht»-Schild noch da');
 await page.waitForTimeout(600); // Autosave
 // Neu laden: alles muss gespeichert sein
 await page.reload();
@@ -112,7 +111,7 @@ if ((await page.locator('[data-block="zeit"]').getByLabel('Datum', { exact: true
 step('Nach Neuladen alles gespeichert (Fortschritt, Reihenfolge, Bemerkung, Massnahme, Datum)');
 
 // Sprungliste (einspaltig)
-await page.getByRole('button', { name: 'Blöcke' }).click();
+await page.getByRole('button', { name: 'Inhalt', exact: true }).click();
 await page.screenshot({ path: out + '/04-sprungliste.png' });
 await page.getByRole('navigation', { name: 'Sprungliste' }).getByRole('button', { name: /Kontrollbeurteilung/ }).click();
 await page.waitForTimeout(700);

@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, zurUnterschrift } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const out = process.argv[2] || HERE + 'out';
@@ -37,24 +37,20 @@ await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 step('Dialog im Vollbild, Kontrolle gestartet');
 
 expect((await page.getByRole('navigation', { name: 'Sprungliste' }).count()) === 0, 'Geteilt am Handy zeigt feste Sprungliste');
-await page.getByRole('button', { name: 'Blöcke' }).click();
+await page.getByRole('button', { name: 'Inhalt', exact: true }).click();
 await page.getByRole('navigation', { name: 'Sprungliste' }).getByRole('button', { name: /Kontrollbeurteilung/ }).click();
 step('Sprungliste per Knopf');
 await page.getByRole('button', { name: 'Alles i.O.' }).click();
 await page.locator('[data-block="erg"]').getByRole('radio', { name: /i\.O\./ }).click();
 await noHScroll(390);
-await page.getByRole('button', { name: 'Abschliessen', exact: true }).click();
-await page.getByRole('button', { name: 'Zur Unterschrift' }).click();
-await page.locator('.blatt').waitFor();
+await zurUnterschrift(page);
 await noHScroll(390);
-const w1 = await page.locator('.blatt').evaluate((e) => e.getBoundingClientRect().width);
-await page.getByRole('button', { name: 'Vergrössern' }).click();
-const w2 = await page.locator('.blatt').evaluate((e) => e.getBoundingClientRect().width);
-const sc = await page.locator('.ed-scroll').evaluate((e) => [e.scrollWidth, e.clientWidth]);
-expect(w2 > w1 * 1.8 && sc[0] > sc[1], 'Zoom: ' + w1 + '→' + w2 + ' ' + sc);
-await page.screenshot({ path: out + '/handy2/20-durchsicht-zoom.png' });
-await page.getByRole('button', { name: 'Ganze Seite' }).click();
-step('Durchsicht: kein Überlauf; Vergrössern ' + Math.round(w1) + '→' + Math.round(w2) + ' px mit seitlichem Scrollen');
+// Am Handy ist das Blatt eine lesbare Liste (normale Schriftgrösse, einspaltig), kein verkleinertes A4
+const fs = await page.locator('.blatt').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+const spalten = await page.locator('.blatt .bl-2').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+expect(fs >= 15 && spalten === 1 && (await page.getByRole('button', { name: 'Vergrössern' }).count()) === 0, 'Blatt am Handy: Schrift ' + fs + ' px, Spalten ' + spalten);
+await page.screenshot({ path: out + '/handy2/20-durchsicht.png', fullPage: true });
+step('Durchsicht am Handy: kein Überlauf, Schrift ' + fs + ' px, einspaltig, ohne «Vergrössern»');
 
 // Unterschrift Ingenieur im Hochformat, Polier im Querformat
 await page.getByRole('button', { name: 'Unterschreiben', exact: true }).click();
@@ -70,7 +66,7 @@ await sign();
 await page.screenshot({ path: out + '/handy2/21-sign-quer-gezeichnet.png' });
 await page.getByRole('button', { name: 'Bestätigen' }).click();
 await page.setViewportSize({ width: 390, height: 844 });
-await page.getByText('Visa 2/2', { exact: true }).waitFor();
+await page.getByLabel('Unterschriften 2 von 2').waitFor();
 step('Unterschriften: Hochformat und Querformat-Vollbild (Feld ' + Math.round(pad.height) + ' px hoch, Knöpfe sichtbar)');
 // Abbrechen im Querformat
 await page.getByRole('button', { name: /Polier|Unterschreiben/ }).count();

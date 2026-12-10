@@ -79,15 +79,26 @@ export async function updateSettings(patch: Partial<Settings>) {
   await db.settings.put({ ...cur, ...patch, id: 'settings' });
 }
 
-/** Nächste Protokollnummer für ein Projekt, z.B. P1002-BK-015 */
-export async function nextBk(nr: string): Promise<string> {
-  const prefix = nr + '-BK-';
-  const all = await db.kontrollen.where('bk').startsWith(prefix).toArray();
-  const max = all.reduce((m, k) => {
-    const n = parseInt(k.bk.slice(prefix.length), 10);
-    return Number.isFinite(n) && n > m ? n : m;
-  }, 0);
-  return prefix + String(max + 1).padStart(3, '0');
+/**
+ * Neue Kontrolle mit der nächsten Protokollnummer des Projekts anlegen, z.B. P1002-BK-015.
+ * Nummer und Eintrag entstehen in einer Transaktion (kein doppeltes Vergeben bei zwei schnellen Tipps).
+ * Das Projekt merkt sich die höchste Nummer: die Nummer eines gelöschten Protokolls wird nicht neu vergeben.
+ */
+export async function kontrolleAnlegen(projekt: Projekt, daten: Omit<Kontrolle, 'id' | 'projektId' | 'bk' | 'createdAt' | 'updatedAt'>): Promise<Kontrolle> {
+  return db.transaction('rw', db.projekte, db.kontrollen, async () => {
+    const p = (await db.projekte.get(projekt.id)) ?? projekt;
+    const prefix = p.nr + '-BK-';
+    const alle = await db.kontrollen.where('bk').startsWith(prefix).toArray();
+    const max = alle.reduce((m, k) => {
+      const n = parseInt(k.bk.slice(prefix.length), 10);
+      return Number.isFinite(n) && n > m ? n : m;
+    }, p.letzteBk ?? 0);
+    const now = Date.now();
+    const k: Kontrolle = { ...daten, id: uid(), projektId: p.id, bk: prefix + String(max + 1).padStart(3, '0'), createdAt: now, updatedAt: now };
+    await db.kontrollen.add(k);
+    await db.projekte.update(p.id, { letzteBk: max + 1 });
+    return k;
+  });
 }
 
 /** Werte beim Start einer Kontrolle: Datum und Zeit jetzt. Witterung und Temperatur bleiben leer (werden jedes Mal neu erfasst). */
@@ -118,29 +129,33 @@ export const bkBasis = (bk: string) => bk.replace(/ Rev\. \d+$/, '');
  */
 export async function neueRevision(k: Kontrolle): Promise<Kontrolle> {
   const basis = bkBasis(k.bk);
-  const alle = await db.kontrollen.where('bk').startsWith(basis).toArray();
-  const n = Math.max(0, ...alle.filter((x) => bkBasis(x.bk) === basis).map((x) => revOf(x.bk))) + 1;
-  const now = Date.now();
-  const rev: Kontrolle = {
-    ...k,
-    id: uid(),
-    fotoGruppe: fotoGruppe(k), // die Fotos gehören weiterhin dazu
-    bk: basis + ' Rev. ' + n,
-    status: 'entwurf',
-    revVon: k.id,
-    ing: undefined,
-    unt: undefined,
-    bis: undefined,
-    closedAt: undefined,
-    sentAt: undefined,
-    spaeter: undefined,
-    abschluss: undefined,
-    createdAt: now,
-    updatedAt: now,
-  };
-  await db.transaction('rw', db.kontrollen, async () => {
-    if (k.status !== 'abgeschlossen') await db.kontrollen.update(k.id, { status: 'ersetzt', bis: k.bis ?? clock(), closedAt: Date.now(), updatedAt: Date.now() });
+  return db.transaction('rw', db.kontrollen, async () => {
+    const alle = (await db.kontrollen.where('bk').startsWith(basis).toArray()).filter((x) => bkBasis(x.bk) === basis);
+    // Gibt es schon einen Entwurf dieser Revision (zweiter Tipp, oder «Korrigieren» ein zweites Mal), wird er weiterverwendet
+    const offen = alle.find((x) => x.revVon === k.id && (x.status === 'entwurf' || x.status === 'vorbereitet'));
+    if (offen) return offen;
+    const n = Math.max(0, ...alle.map((x) => revOf(x.bk))) + 1;
+    const now = Date.now();
+    const rev: Kontrolle = {
+      ...k,
+      id: uid(),
+      fotoGruppe: fotoGruppe(k), // die Fotos gehören weiterhin dazu
+      bk: basis + ' Rev. ' + n,
+      status: 'entwurf',
+      revVon: k.id,
+      ing: undefined,
+      unt: undefined,
+      bis: undefined,
+      closedAt: undefined,
+      sentAt: undefined,
+      spaeter: undefined,
+      abschluss: undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    // Endzeit der abgelegten Fassung nur am Tag der Kontrolle automatisch setzen
+    if (k.status !== 'abgeschlossen') await db.kontrollen.update(k.id, { status: 'ersetzt', bis: k.bis ?? (k.datum === todayIso() ? clock() : undefined), closedAt: now, updatedAt: now });
     await db.kontrollen.add(rev);
+    return rev;
   });
-  return rev;
 }

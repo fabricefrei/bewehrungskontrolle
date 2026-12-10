@@ -1,5 +1,7 @@
 // Versand des Protokolls (und auf Wunsch der Fotos) per Android-Teilen-Menü an die eigene Mail-Adresse.
 // Die Adresse wird vorher kopiert, damit sie im Feld «An» eingefügt werden kann.
+// Der Browser erlaubt das Teilen nur kurz nach dem Tipp (rund 5 Sekunden): Dateien mit Fotos werden deshalb
+// vorher aufbereitet (sendungVorbereiten) und beim Tipp nur noch übergeben.
 
 import { db } from '../data/db';
 import { dateiName } from '../data/editor';
@@ -8,13 +10,18 @@ import type { FotoDatei, Kontrolle, Projekt, Settings } from '../data/model';
 import { alsGesichertMarkieren, fotoDateien, fotosZip, zipName } from './fotos';
 import { protokollPdf } from '../pdf';
 import { fmtDatum } from './format';
-import { kannTeilen, kopieren, shareOrDownload } from './share';
+import { herunterladen, kannTeilen, kopieren, teilen } from './share';
+
+/** Chrome auf Android teilt pro Vorgang höchstens 10 Dateien und 50 MB; mit etwas Reserve */
+export const MAX_DATEIEN = 10;
+export const MAX_BYTES = 45_000_000;
 
 export function mailBetreff(k: Kontrolle, p?: Projekt): string {
   return ['Baukontrolle ' + (p?.name ?? ''), [p?.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' '), fmtDatum(k.datum)].filter(Boolean).join(' – ');
 }
 
-export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number } = { pdf: true }): string {
+/** fotos: Anzahl Fotos im Anhang; zip: sie gehen als ZIP mit (sonst einzeln); teil: z.B. [1, 2] für «Teil 1 von 2» */
+export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number; zip?: boolean; teil?: [number, number] } = { pdf: true }): string {
   const erg =
     k.ergebnis === 'gruen'
       ? 'Stichprobenartig kontrolliert, i.O.'
@@ -22,13 +29,34 @@ export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: 
         ? 'Stichprobenartig kontrolliert mit Mängeln – ' + (MASSNAHMEN.find((m) => m.id === k.massnahme)?.label ?? '')
         : 'nicht beurteilt';
   return [
-    k.bk,
+    k.bk + (o.teil ? ` (Teil ${o.teil[0]} von ${o.teil[1]})` : ''),
     'Ergebnis: ' + erg,
     '',
     ...(o.pdf !== false ? ['PDF im Anhang: ' + dateiName(k, p)] : []),
-    ...(o.fotos ? [(o.fotos === 1 ? '1 Foto' : o.fotos + ' Fotos') + ' im Anhang (' + zipName(k, p) + ')'] : []),
+    ...(o.fotos ? [(o.fotos === 1 ? '1 Foto' : o.fotos + ' Fotos') + ' im Anhang' + (o.zip ? ' (' + zipName(k, p) + ')' : '')] : []),
   ].join('\n');
 }
+
+/** Dateien in Pakete aufteilen, die sich in einem Vorgang teilen lassen (Anzahl und Grösse begrenzt) */
+export function pakete(dateien: File[], maxDateien = MAX_DATEIEN, maxBytes = MAX_BYTES): File[][] {
+  const out: File[][] = [];
+  let cur: File[] = [];
+  let bytes = 0;
+  for (const f of dateien) {
+    if (cur.length && (cur.length >= maxDateien || bytes + f.size > maxBytes)) {
+      out.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(f);
+    bytes += f.size;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** Kann das Gerät ZIP-Dateien teilen? (Chrome auf Android nicht: dort gehen die Fotos einzeln mit) */
+export const zipTeilbar = () => kannTeilen([new File(['PK'], 'Fotos.zip', { type: 'application/zip' })]);
 
 /** Was mitgeht: das Protokoll und/oder Fotos (Original oder komprimiert) */
 export interface Auswahl {
@@ -36,31 +64,65 @@ export interface Auswahl {
   fotos: FotoDatei[];
   original: boolean;
 }
-export const NUR_PDF: Auswahl = { pdf: true, fotos: [], original: false };
 
-/** Dateien zum Teilen und zum Speichern. Fotos als ZIP; kann das Gerät kein ZIP teilen (Chrome auf Android), einzeln. */
-async function dateien(k: Kontrolle, p: Projekt | undefined, s: Settings, a: Auswahl): Promise<{ teilen: File[]; speichern: File[] }> {
-  const pdf = a.pdf ? [await protokollPdf(k, p, s)] : [];
-  const bilder = a.fotos.length ? await fotoDateien(a.fotos, k, p, a.original) : [];
-  const speichern = bilder.length ? [...pdf, await fotosZip(bilder, k, p)] : pdf;
-  return { teilen: kannTeilen(speichern) ? speichern : [...pdf, ...bilder], speichern };
+/**
+ * Aufbereitete Dateien. «teilbar»: das Gerät hat ein Teilen-Menü; dann ein Tipp pro Eintrag in «teile».
+ * Sonst (PC) ist «teile» ein einziger Eintrag zum Herunterladen.
+ */
+export interface Sendung {
+  teile: File[][];
+  teilbar: boolean;
+  zip: boolean; // Fotos sind als ZIP gebündelt
 }
 
-/** Teilen. Bei Erfolg wird beim Protokoll «gesendet» vermerkt, Fotos gelten als gesichert. */
-export async function sendeProtokoll(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void, a: Auswahl = NUR_PDF): Promise<boolean> {
-  const d = await dateien(k, p, s, a);
-  if (!kannTeilen(d.teilen)) {
-    await shareOrDownload(d.speichern, undefined, { nurDownload: true });
+/** Dateien bereitstellen. «komprimiert»: verkleinerte Fotos nach Foto-ID (siehe fotoDateien). */
+export async function sendungVorbereiten(k: Kontrolle, p: Projekt | undefined, a: Auswahl, pdf: File | undefined, komprimiert: Record<string, Blob>): Promise<Sendung> {
+  const pdfs = a.pdf && pdf ? [pdf] : [];
+  const bilder = fotoDateien(a.fotos, k, p, a.original, komprimiert);
+  const teilbar = kannTeilen([...pdfs, ...bilder].slice(0, 1));
+  // ZIP nur, wo es gebraucht wird: zum Herunterladen am PC oder wenn das Gerät ZIP teilen kann
+  const zip = bilder.length > 0 && (!teilbar || zipTeilbar());
+  const dateien = zip ? [...pdfs, await fotosZip(bilder, k, p)] : [...pdfs, ...bilder];
+  return { teile: teilbar ? pakete(dateien) : [dateien], teilbar, zip };
+}
+
+export type TeilErgebnis = 'shared' | 'cancelled' | 'failed' | 'downloaded';
+
+/**
+ * Einen Teil der Sendung teilen (teil: 0, 1, …). Ohne Teilen-Menü (PC) werden die Dateien heruntergeladen.
+ * Nach dem Teil mit dem Protokoll wird «gesendet» vermerkt, nach dem letzten Teil gelten die Fotos als gesichert.
+ */
+export async function sendeTeil(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void, a: Auswahl, sendung: Sendung, teil: number): Promise<TeilErgebnis> {
+  const dateien = sendung.teile[teil];
+  if (!sendung.teilbar) {
+    for (const [i, f] of dateien.entries()) {
+      // Mehrere Downloads kurz nacheinander: sonst blockiert der Browser die weiteren
+      if (i) await new Promise((r) => setTimeout(r, 400));
+      herunterladen(f);
+    }
     if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
-    toast('Teilen nicht verfügbar – ' + (d.speichern.length > 1 ? 'Dateien' : 'PDF') + ' heruntergeladen');
-    return false;
+    toast('Teilen nicht verfügbar – ' + (dateien.length > 1 ? 'Dateien' : 'PDF') + ' heruntergeladen');
+    return 'downloaded';
   }
+  const n = sendung.teile.length;
+  const mitPdf = dateien.some((f) => f.type === 'application/pdf');
+  const fotos = dateien.length - (mitPdf ? 1 : 0);
   const kopiert = s.email ? await kopieren(s.email) : false;
   if (kopiert) toast('Adresse kopiert – im Mailprogramm einfügen');
-  const r = await shareOrDownload(d.teilen, mailBetreff(k, p), { text: mailText(k, p, { pdf: a.pdf, fotos: a.fotos.length }) });
-  if (r !== 'shared') return false;
-  if (a.pdf) await db.kontrollen.update(k.id, { sentAt: Date.now(), spaeter: undefined });
-  if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
-  toast(s.email ? 'Gesendet an ' + s.email : 'Geteilt');
-  return true;
+  const r = await teilen(dateien, mailBetreff(k, p) + (n > 1 ? ` (${teil + 1}/${n})` : ''), mailText(k, p, { pdf: mitPdf, fotos: sendung.zip ? a.fotos.length : fotos, zip: sendung.zip, ...(n > 1 ? { teil: [teil + 1, n] as [number, number] } : {}) }));
+  if (r === 'failed') toast('Teilen hat nicht geklappt. Nochmals auf «Senden» tippen.');
+  if (r !== 'shared') return r;
+  if (mitPdf) await db.kontrollen.update(k.id, { sentAt: Date.now(), spaeter: undefined });
+  if (teil === n - 1) {
+    if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
+    toast(s.email ? 'Gesendet an ' + s.email : 'Geteilt');
+  }
+  return r;
+}
+
+/** Nur das Protokoll teilen (z.B. aus der PDF-Vorschau). Das PDF ist schnell erzeugt, das reicht innerhalb der Frist des Browsers. */
+export async function sendeProtokoll(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void): Promise<boolean> {
+  const a: Auswahl = { pdf: true, fotos: [], original: false };
+  const sendung = await sendungVorbereiten(k, p, a, await protokollPdf(k, p, s), {});
+  return (await sendeTeil(k, p, s, toast, a, sendung, 0)) === 'shared';
 }

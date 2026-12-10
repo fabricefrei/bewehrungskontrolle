@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../data/db';
+import { db, getSettings, updateSettings } from '../data/db';
 import { zuSenden as istZuSenden } from '../data/editor';
-import { exportProjekt, importFile } from '../data/backup';
-import type { Kontrolle, Projekt } from '../data/model';
+import { exportProjekt } from '../data/backup';
+import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
-import { pickFile, shareOrDownload } from '../lib/share';
-import { navigate } from '../ui/route';
+import { shareOrDownload } from '../lib/share';
+import { navigate, type Route } from '../ui/route';
 import { useToast } from '../ui/Toast';
+import { useImport } from '../ui/useImport';
 import { NeuesProjektDialog } from './NeuesProjektDialog';
 
 type Mode = null | 'edit' | 'sort' | 'del' | 'exp';
@@ -28,14 +29,17 @@ export function ProjekteScreen() {
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
 
+  const settings = useLiveQuery(() => getSettings(), []);
+  const [importieren, importDialog] = useImport();
+
+  // Reihenfolge neu durchnummerieren: importierte Projekte können denselben Sortierwert haben, ein blosses Tauschen bewirkte dann nichts
   const move = async (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= projekte.length) return;
-    const a = projekte[i],
-      b = projekte[j];
+    const neu = [...projekte];
+    [neu[i], neu[j]] = [neu[j], neu[i]];
     await db.transaction('rw', db.projekte, async () => {
-      await db.projekte.update(a.id, { sort: b.sort });
-      await db.projekte.update(b.id, { sort: a.sort });
+      for (const [n, p] of neu.entries()) if (p.sort !== n) await db.projekte.update(p.id, { sort: n });
     });
   };
 
@@ -52,16 +56,9 @@ export function ProjekteScreen() {
     });
   };
 
-  const doImport = async () => {
+  const doImport = () => {
     setMenu(false);
-    const f = await pickFile('application/json,.json');
-    if (!f) return;
-    try {
-      const r = await importFile(f);
-      toast(`Importiert: ${r.projekte} Projekt(e), ${r.kontrollen} Protokoll(e)`);
-    } catch (e) {
-      toast('Import fehlgeschlagen: ' + (e as Error).message);
-    }
+    return importieren();
   };
 
   // Abgeschlossen, aber noch nicht gesendet (z.B. auf der Baustelle «Später senden» gewählt)
@@ -69,6 +66,7 @@ export function ProjekteScreen() {
 
   return (
     <div className="content">
+      {settings && !mode && <Einrichten s={settings} />}
       {zuSenden.length > 0 && !mode && (
         <section aria-label="Zu senden" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="section-head">
@@ -100,16 +98,19 @@ export function ProjekteScreen() {
                 Fertig
               </button>
             )}
+            {/* Die häufigste Aktion steht sichtbar da; Verwalten (sortieren, importieren, löschen) bleibt im Menü */}
+            {projekte.length > 0 && !mode && (
+              <button className="btn btn-secondary btn-48" style={{ padding: '0 14px', gap: 6 }} onClick={() => (setShowNew(true), setMenu(false))}>
+                <i className="ph ph-plus ph-i" aria-hidden />
+                Neues Projekt
+              </button>
+            )}
             <button className="btn btn-secondary btn-sq" aria-label="Projekte verwalten" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               ⋯
             </button>
           </div>
           {menu && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn btn-secondary btn-48" onClick={() => (setShowNew(true), setMenu(false), setMode(null))}>
-                <i className="ph ph-plus ph-i" aria-hidden />
-                Neues Projekt
-              </button>
               <button className="btn btn-secondary btn-48" onClick={() => (setMode('edit'), setMenu(false))}>
                 <i className="ph ph-pencil-simple ph-i" aria-hidden />
                 Bearbeiten
@@ -169,7 +170,44 @@ export function ProjekteScreen() {
         ))}
       </section>
       {showNew && <NeuesProjektDialog onClose={() => setShowNew(false)} nextSort={(projekte[0]?.sort ?? 0) - 1} />}
+      {importDialog}
     </div>
+  );
+}
+
+/** Erste Einrichtung: was für ein vollständiges Protokoll und das Senden noch fehlt. Verschwindet, wenn alles erledigt ist. */
+function Einrichten({ s }: { s: Settings }) {
+  const schritte: [boolean, string, string, Route][] = [
+    [!!(s.name.trim() && s.firma.trim()), 'Name und Firma eintragen', 'Stehen im Kopf des Protokolls und bei «Kontrolle durch».', { name: 'einstellungen' }],
+    [!!s.unterschrift, 'Eigene Unterschrift speichern', 'Dann genügt beim Unterschreiben ein Tipp.', { name: 'einstellungen', unterschrift: true }],
+    [!!s.email.trim(), 'Eigene Mail-Adresse eintragen', 'Dorthin sendest du die Protokolle.', { name: 'einstellungen', mail: true }],
+  ];
+  const offen = schritte.filter(([ok]) => !ok).length;
+  if (s.einrichtenAus || !offen) return null;
+  return (
+    <section aria-label="Einrichten" className="panel" style={{ gap: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <strong style={{ flex: 1, fontSize: 19, fontWeight: 500 }}>Einrichten</strong>
+        <span className="muted small">
+          noch {offen} von {schritte.length}
+        </span>
+      </div>
+      {schritte.map(([ok, titel, text, ziel]) => (
+        <button key={titel} className="setting-link" disabled={ok} onClick={() => navigate(ziel)} style={ok ? { opacity: 0.6 } : undefined}>
+          <i className={'ph ' + (ok ? 'ph-check-circle' : 'ph-circle')} style={{ fontSize: 24, color: ok ? 'var(--ok-ink)' : 'var(--muted)' }} aria-hidden />
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
+            <span style={{ fontSize: 17, fontWeight: 500 }}>{titel}</span>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {ok ? 'Erledigt' : text}
+            </span>
+          </span>
+          {!ok && <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />}
+        </button>
+      ))}
+      <button className="btn btn-ghost btn-48" style={{ alignSelf: 'flex-start', padding: '0 8px' }} onClick={() => updateSettings({ einrichtenAus: true })}>
+        Später, nicht mehr anzeigen
+      </button>
+    </section>
   );
 }
 
