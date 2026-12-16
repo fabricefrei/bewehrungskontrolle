@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bkBasis, revOf } from '../data/db';
 import type { Kontrolle, Projekt } from '../data/model';
-import { mailBetreff, mailText, pakete } from './versand';
+import { mailBetreff, mailText, pakete, teileFuer } from './versand';
 
 const k = { bk: 'P1002-BK-014', bauteil: 'Decke 1.OG', objekt: 'Haus 8', datum: '2026-10-08', ergebnis: 'orange', massnahme: 'kontrolle', pendenzen: [{ was: 'Fugenband', wer: 'ARGE', bis: '' }], zeilen: [], punkte: {}, bemerkungen: {} } as unknown as Kontrolle;
 const p = { name: 'Lindenareal 3', kurz: 'Linden', objOn: true } as Projekt;
@@ -22,6 +22,10 @@ describe('Versand', () => {
     expect(pakete([f(30), f(30), f(30)], 10, 70).map((x) => x.length)).toEqual([2, 1]);
     expect(pakete([f(100)], 10, 70).map((x) => x.length)).toEqual([1]);
     expect(pakete([])).toEqual([]);
+  });
+  it('sagt voraus, in wie vielen Teilen gesendet wird (Protokoll zählt als Datei)', () => {
+    expect([0, 9, 10, 12, 19, 20].map((n) => teileFuer(n))).toEqual([1, 1, 2, 2, 2, 3]);
+    expect(teileFuer(10, false)).toBe(1);
   });
   it('liest Revisionen aus der Protokollnummer', () => {
     expect(revOf('P1002-BK-014')).toBe(0);

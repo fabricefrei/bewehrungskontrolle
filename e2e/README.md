@@ -9,6 +9,7 @@ npx vite preview --port 4173 --strictPort &   # App unter http://localhost:4173/
 node e2e/design.mjs        # Designentscheide (wichtigster Lauf)
 node e2e/feedback.mjs      # Punkte aus dem Feedback: Navigation, Dateiname, Blatt, Anmerkungen, Cursor, Später senden, Fotos/ZIP/Löschfrist
 node e2e/befunde.mjs       # Testbericht 10.12.2026: Polier, Senden in Teilen (wie Android), Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz
+node e2e/setup.mjs         # Verteilen: Setup-Datei, Projekt-Datei mit Logo, Logo im Protokoll, Hinweis zur Grenze von 10 Dateien
 node e2e/run1.mjs          # Editor, Speichern, Sprungliste, Farbmodi
 node e2e/run2.mjs          # Polier folgt Objekt, Ausblenden/Einblenden, Titel
 node e2e/run3.mjs          # Unterschriften (Stift, Handballen, Vertretung, Sperre, Abschluss)

@@ -11,6 +11,9 @@ import { useToast } from '../ui/Toast';
 import { KontrolleDialog } from './KontrolleDialog';
 import { ObjektEditor } from './ObjektEditor';
 import { Eingabe } from '../ui/Eingabe';
+import { exportProjekt } from '../data/backup';
+import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
+import { shareOrDownload } from '../lib/share';
 
 export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; settingsOpen: boolean }) {
   const toast = useToast();
@@ -109,6 +112,66 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
             </div>
             <div className="hr" />
             <ObjektEditor value={projekt} onChange={(p) => upd(p)} />
+            <div className="hr" />
+            {/* Eigenes Logo: ersetzt im Protokoll dieses Projekts das Standardlogo aus den Einstellungen und geht mit der Projekt-Datei mit */}
+            <div className="field">
+              <span className="field-label">Logo im Protokoll</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <div className="logo-box">
+                  {(projekt.logo ?? settings?.logo) ? <img src={projekt.logo ?? settings?.logo} alt="Logo im Protokoll" /> : <span style={{ fontWeight: 600, fontSize: 20 }}>{settings?.firma || 'Kein Logo'}</span>}
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    className="btn btn-secondary btn-48"
+                    style={{ padding: '0 14px' }}
+                    onClick={async () => {
+                      const [f] = await bilderWaehlen();
+                      if (!f) return;
+                      try {
+                        await upd({ logo: await logoVerkleinern(f) });
+                        toast('Logo für dieses Projekt gespeichert');
+                      } catch {
+                        toast('Bild konnte nicht gelesen werden');
+                      }
+                    }}
+                  >
+                    {projekt.logo ? 'Logo ersetzen' : 'Eigenes Logo wählen'}
+                  </button>
+                  {projekt.logo && (
+                    <button
+                      className="btn btn-ghost btn-48"
+                      onClick={() => {
+                        const old = projekt.logo;
+                        upd({ logo: undefined });
+                        toast('Wieder das Standardlogo', () => upd({ logo: old }));
+                      }}
+                    >
+                      Standardlogo verwenden
+                    </button>
+                  )}
+                </div>
+              </div>
+              <span className="muted" style={{ fontSize: 14 }}>
+                {projekt.logo ? 'Eigenes Logo dieses Projekts.' : 'Standardlogo aus den Einstellungen.'} Gilt für neue und offene Protokolle; abgeschlossene behalten ihr Logo.
+              </span>
+            </div>
+            <div className="hr" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button
+                className="btn btn-secondary btn-48"
+                style={{ padding: '0 14px', gap: 6 }}
+                onClick={async () => {
+                  const r = await shareOrDownload(await exportProjekt(projekt));
+                  if (r !== 'cancelled') toast('Projekt exportiert');
+                }}
+              >
+                <i className="ph ph-upload-simple ph-i" aria-hidden />
+                Projekt exportieren
+              </button>
+              <span className="muted" style={{ flex: '1 1 260px', fontSize: 14 }}>
+                Projektdaten, Objekte, Poliere, Logo und Häufige Mängel als Datei zum Weitergeben, ohne Protokolle. Import auf der Startseite über ⋯ → Importieren.
+              </span>
+            </div>
           </div>
         )}
 

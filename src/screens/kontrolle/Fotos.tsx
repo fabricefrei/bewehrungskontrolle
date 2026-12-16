@@ -7,6 +7,7 @@ import { db } from '../../data/db';
 import type { Kontrolle } from '../../data/model';
 import { bilderWaehlen } from '../../lib/bilder';
 import { fotoHinzufuegen, fotosVon, mb } from '../../lib/fotos';
+import { MAX_DATEIEN, fotosEinzeln, teileFuer } from '../../lib/versand';
 import { useToast } from '../../ui/Toast';
 
 export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGruppe'>; offen: boolean }) {
@@ -44,6 +45,16 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
         )}
       </div>
       <div className="block-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {fotos.length >= MAX_DATEIEN && fotosEinzeln() && (
+          <div className="auswahl-warnung" role="status" style={{ marginTop: 0 }}>
+            <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
+            <span>
+              Beim Senden gehen höchstens {MAX_DATEIEN} Dateien auf einmal (Grenze des Browsers). Mit {fotos.length} Fotos werden es {teileFuer(fotos.length)} Mails: die erste mit dem Protokoll und{' '}
+              {MAX_DATEIEN - 1} Fotos, {teileFuer(fotos.length) === 2 ? (fotos.length === MAX_DATEIEN ? 'die zweite mit dem übrigen Foto' : `die zweite mit den übrigen ${fotos.length - MAX_DATEIEN + 1} Fotos`) : `die weiteren mit je bis zu ${MAX_DATEIEN} Fotos`}.
+              Dafür tippst du am Schluss {teileFuer(fotos.length)}-mal auf «Senden».
+            </span>
+          </div>
+        )}
         {fotos.length > 0 && (
           <div className="fotos-grid">
             {fotos.map((f, i) => (

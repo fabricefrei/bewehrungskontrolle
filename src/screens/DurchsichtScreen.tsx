@@ -6,9 +6,9 @@ import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtDatum, fmtTimestamp, todayIso } from '../lib/format';
 import { dateiName } from '../data/editor';
 import { bkBasis, neueRevision, revOf } from '../data/db';
-import { sendeTeil, sendungVorbereiten, type Auswahl, type Sendung } from '../lib/versand';
+import { MAX_DATEIEN, fotosEinzeln, sendeTeil, sendungVorbereiten, teileFuer, type Auswahl, type Sendung } from '../lib/versand';
 import { behaltenSetzen, fotoFrist, fotoStand, fotosVon, komprimieren, mailGrenze, mb } from '../lib/fotos';
-import { protokollPdf } from '../pdf';
+import { firmaAktuell, firmaFuer, protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { NeuLaden } from '../ui/Fehler';
@@ -54,7 +54,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
       status: 'abgeschlossen',
       closedAt: now,
       bis: bis || undefined,
-      abschluss: { firma: settings.firma, adresse: settings.adresse, hinweis: settings.hinweis, logo: settings.logo },
+      abschluss: firmaAktuell(projekt, settings),
       updatedAt: now,
     });
     setBis(null);
@@ -85,7 +85,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
           <ProtokollBlatt
             k={k}
             p={projekt}
-            settings={k.abschluss ? { ...settings, ...k.abschluss } : settings}
+            settings={{ ...settings, ...firmaFuer(k, projekt, settings) }}
             sign={
               ersetzt
                 ? undefined
@@ -210,7 +210,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
  * Abgeschlossen: senden (Teilen-Menü) oder später senden (in der App ablegen), ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
  * Im Normalfall geht nur das Protokoll; Fotos mit einem Häkchen dazu, Grösse und Löschen unter «Foto-Optionen».
  * Die Dateien werden aufbereitet, bevor getippt wird: der Browser erlaubt das Teilen nur kurz nach dem Tipp.
- * Mehr als 10 Dateien oder 50 MB teilt Chrome auf Android nicht in einem Vorgang: dann in mehreren Teilen.
+ * Mehr als 10 Dateien oder 50 MB teilt Chrome (Android und PC; Safari auf iOS hat die Grenze nicht) nicht in einem Vorgang: dann in mehreren Teilen.
  */
 function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
@@ -285,6 +285,8 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
   const zuGross = total > grenze * 1_000_000;
   const auswahl: Auswahl = { pdf: mitPdf, fotos: gewaehlt, original };
   const teile = sendung?.teile.length ?? 1;
+  // Schon vor dem Häkchen «Fotos mitsenden» sagen, dass es mit so vielen Fotos in mehreren Teilen geht
+  const inTeilen = fotosEinzeln() ? teileFuer(alle.length, mitPdf) : 1;
 
   const run = (fn: () => Promise<unknown>) => async () => {
     if (busy) return;
@@ -360,6 +362,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
                 <span style={{ fontSize: 18, fontWeight: 500 }}>Fotos mitsenden</span>
                 <span className="muted" style={{ fontSize: 14 }}>
                   {fotoStand(alle, fotoFrist(settings), !!k.fotosBehalten)}
+                  {!mitFotos && inTeilen > 1 ? ` · ergibt ${mitPdf ? 'mit dem Protokoll ' : ''}${inTeilen} Mails (höchstens ${MAX_DATEIEN} Dateien auf einmal)` : ''}
                 </span>
               </span>
               <span className="muted">{mitFotos && fehlend.length ? '…' : mb(original || !mitFotos ? alle.reduce((n, f) => n + f.groesse, 0) : fotoGroesse)}</span>
@@ -409,7 +412,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <div className="auswahl-warnung" role="status">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Android teilt höchstens 10 Dateien auf einmal. Darum geht es in {teile} Teilen: nach jedem Teil nochmals auf «Senden» tippen.
+              Beim Senden gehen höchstens {MAX_DATEIEN} Dateien und 50 MB auf einmal (Grenze des Browsers). Darum werden es {teile} Mails: nach jeder nochmals auf «Senden» tippen, der Knopf zeigt den nächsten Teil.
             </span>
           </div>
         )}

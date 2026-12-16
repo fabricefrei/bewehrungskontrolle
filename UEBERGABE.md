@@ -24,7 +24,8 @@ Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit brauc
 | – | Abgleich mit Prototyp und `Designentscheidungen.md` | ✅ |
 | – | Feedback aus dem ersten Test des Nutzers (10 Punkte + Fotos-Konzept, siehe Abschnitt 10) | ✅ |
 | – | Testbericht und Bewertung des Ablaufs vom 10.12.2026 (28 Punkte, siehe Abschnitt 11) | ✅ |
-| 7 | Hosting (Cloudflare Pages oder Netlify, privates Repo) und Test auf dem echten Tablet | ⬜ offen |
+| – | Verteilen: GitHub Pages, Setup-Datei, Projekt-Datei mit Logo, Hinweis Dateigrenze, Kontraste (siehe Abschnitt 12) | ✅ |
+| 7 | Pages im Repo einschalten und Test auf dem echten Tablet | ⬜ offen |
 
 - Branch: `claude/fervent-bardeen-qt662i`. Pull Requests: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (Schritte 2–6, gemergt), fabricefrei/Bewehrungskontrolle-Protokoll-#3 (Handy-Format, Abgleich, Übergabe; gemergt), danach ein neuer PR mit dem Feedback. Ist ein PR gemergt, neue Arbeit auf einem frischen Stand von `main` beginnen und einen neuen PR öffnen.
 - Alles ist nur im Browser (Chromium) getestet, **nicht auf dem echten Tablet**.
@@ -36,19 +37,19 @@ npm ci
 npm run dev          # Entwicklungsserver
 npm run build        # Icons generieren (prebuild) + Typprüfung + Build nach dist/
 npm run lint         # 2 bekannte Warnungen (react-refresh in Toast.tsx, ObjektEditor.tsx), 0 Fehler
-npm test             # Vitest, 37 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP)
+npm test             # Vitest, 41 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP, Setup-Datei)
 npm run icons        # src/styles/icons.css aus den im Code verwendeten ph-…-Klassen erzeugen
 npx vite preview --port 4173 --strictPort   # gebaute App, Voraussetzung für die Browser-Tests
 node e2e/design.mjs  # Browser-Tests, siehe e2e/README.md
 ```
 
-CI (`.github/workflows/ci.yml`): `npm ci`, `lint`, `test`, `build`. Die Browser-Tests laufen nicht in der CI.
+CI (`.github/workflows/ci.yml`): `npm ci`, `lint`, `test`, `build`. Die Browser-Tests laufen nicht in der CI. `pages.yml` macht dasselbe auf `main` und veröffentlicht `dist/` auf GitHub Pages.
 
 ## 4. Architektur
 
 - **React 19 + TypeScript + Vite**, `vite-plugin-pwa` (Workbox). Kein Router-Paket: Hash-Routing in `src/ui/route.ts`, damit die Android-Zurück-Taste funktioniert.
 - **Dexie** (`src/data/db.ts`), Tabellen `projekte`, `kontrollen`, `settings` (ein Datensatz `id: 'settings'`), seit `version(2)` auch `fotos` (Originaldateien als Blob). Das Upgrade auf Version 2 übernimmt Fotos aus alten «Fotos»-Bausteinen; dasselbe macht der Import alter Sicherungen (`fotosAusBausteinen`).
-- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell/Sonnenlicht (`themes.ts`, CSS-Variablen). Primäre Buttons haben Kontur, keine Füllung. Touch-Ziele ≥ 48 px.
+- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell/Sonnenlicht (`themes.ts`, CSS-Variablen). Primäre Buttons sind gefüllt (seit 16.12.2026). Touch-Ziele ≥ 48 px.
 - **Icons:** Phosphor als generiertes CSS mit SVG-Masken (`src/styles/icons.css`). Neues Icon: `<i className="ph ph-name" />` schreiben, `npm run icons` (läuft auch vor jedem Build). Das Paket `@phosphor-icons/core` liefert die SVGs (devDependency).
 - **Schrift:** Inter (nur Latein und Latein erweitert, woff2) über `@fontsource/inter`.
 - **PDF:** `pdf-lib` mit Standardschrift Helvetica (WinAnsi; Zeichen ausserhalb werden ersetzt, Emojis weggelassen: `pdfText()`). Vorschau mit `pdfjs-dist` (Android-Chrome zeigt PDFs nicht inline). Beides wird per dynamischem Import nachgeladen; der Worker (`.mjs`) ist im Precache (`vite.config.ts`: `globPatterns` mit `mjs`, `maximumFileSizeToCacheInBytes` 3 MB).
@@ -218,3 +219,37 @@ Nicht in dieser Umgebung prüfbar, am Tablet zu bestätigen:
 - **Skizze mit dem Stift:** `touch-action: pan-y` gilt auf Android auch für den Stift. `Zeichenfeld.tsx` unterbindet das Scrollen jetzt, solange ein Strich läuft (`touchstart`/`touchmove` mit `preventDefault`). Ob senkrechte Striche damit sauber gezeichnet werden, zeigt erst das Gerät.
 - **Teilen:** Die Grenze von 10 Dateien / 50 MB stammt aus dem Chromium-Quellcode (`kMaxSharedFileCount`, `kMaxSharedFileBytes`); im Test ist sie nachgestellt.
 - **Kamera:** Android kann die App im Hintergrund beenden, während die Kamera offen ist.
+
+## 12. Verteilen, Dateigrenze und Design-Durchsicht vom 16.12.2026 – Umsetzung
+
+**Hosting:** `.github/workflows/pages.yml` baut bei jedem Push auf `main` (lint, test, build) und veröffentlicht `dist/` auf GitHub Pages. Einmalig einschalten: Settings → Pages → Source: «GitHub Actions». Am Build war nichts zu ändern: `base: './'`, Manifest mit `start_url`/`scope` `./` und Hash-Routing laufen in jedem Unterordner (geprüft unter `/bewehrungskontrolle/`, auch offline). Die Daten gehören zur Adresse (Origin): wer von NAS auf Pages wechselt, nimmt sie mit Sicherung exportieren/importieren mit.
+
+**Dateien** (`src/data/backup.ts`, alle mit `app: 'baukontrolle'`; die Datei sagt über `typ`, was sie ist, jeder Import-Knopf nimmt jede):
+
+| Datei | `typ` | Inhalt | Import |
+|---|---|---|---|
+| Setup-Datei | `setup` | firma, adresse, hinweis (Haftungshinweis), logo (Standardlogo), maengel, mailGrenzeMb | immer mit Rückfrage; ersetzt die Firmenangaben (leere Felder ändern nichts), Mängel werden ergänzt; Name, Mail, Unterschrift, Farbmodus bleiben (`mitSetup`) |
+| Projekt-Datei | `projekt` | ein Projekt (inkl. `logo`), maengel, keine Protokolle | Rückfrage nur, wenn es das Projekt schon gibt; Mängel werden ergänzt (auch auf einem frischen Gerät) |
+| Sicherung | `sicherung` (ältere ohne `typ`) | alles ausser Fotos | wie bisher |
+
+- Dateien kommen von aussen: `leseDatei` prüft den Aufbau; ein Logo muss PNG oder JPEG als Data-URL sein und höchstens rund 500 KB (`pruefeLogo`), sonst wird die Datei abgelehnt (pdf-lib kann nichts anderes einbetten).
+- **Projektlogo:** `Projekt.logo` ersetzt im Protokoll das Standardlogo (`firmaAktuell`/`firmaFuer` in `src/pdf/index.ts`, für Blatt, PDF und den eingefrorenen `abschluss`). Abgeschlossene Protokolle behalten ihr Logo.
+- Oberfläche: Einstellungen → «Setup-Datei» (importieren/exportieren); Startseite «Einrichten» → «Setup-Datei der Firma importieren», solange kein Firmenname erfasst ist; Projekt → Einstellungen → «Logo im Protokoll» und «Projekt exportieren».
+- Chrome auf Android teilt keine JSON-Dateien (nicht auf der Liste der erlaubten Dateitypen): Exporte werden dort heruntergeladen (Ordner Downloads) und von dort weitergegeben.
+
+**Grenze von 10 Dateien:** am 16.12.2026 nachgeprüft. Chromium (`chrome/browser/webshare/share_service_impl.h`, Stand `main`): `kMaxSharedFileCount = 10`, `kMaxSharedFileBytes = 50 MiB`; die Android-Fassung (`ShareServiceImpl.java`) wird laut Kommentar damit synchron gehalten, liess sich hier aber nicht direkt öffnen. Die App teilt weiterhin in Paketen (`pakete()`), neu mit Hinweis vorab: im Fotobereich des Editors ab 10 Fotos, auf «Protokoll senden» schon vor dem Häkchen «Fotos mitsenden» (`fotosEinzeln()`, `teileFuer()`); nur auf Geräten, die Fotos einzeln teilen.
+
+**Design-Durchsicht** (alle Screens in allen drei Modi, Kontraste nach WCAG und Tippziele gemessen):
+
+| Befund | Umsetzung |
+|---|---|
+| Umrisse von Knöpfen, Feldern und Karten zu schwach (Hell 1.4:1, Dunkel 2.6:1) | eigene Farbe `--ctl-border`, in allen Modi ≥ 3.5:1; Trennlinien bleiben fein |
+| Fortschrittsbalken und Massnahmen-Markierung in Hell/Sonnenlicht blass (2.2:1 bzw. 1.7:1) | `--ok-bar`, dunkleres `--warn` in den hellen Modi; Ring der Beurteilung in Schriftfarbe |
+| «entfällt»-Punkte mit 50 % Deckkraft kaum lesbar (2.9:1) | 70 % |
+| Tippziele 44 px («Alles i.O.», Mängel-Chips, Umschalter Text/Stift) | 48 px |
+
+Entschieden und umgesetzt (16.12.2026, `design/Designentscheidungen.md` nachgeführt): Hauptknopf gefüllt statt nur mit Kontur (`.btn-primary` in `app.css`; im Modus Sonnenlicht war er schwächer als der Zweitknopf); Farbmodus mit einem Knopf in der Kopfzeile wechselbar (`modus-btn` in `App.tsx`, Dunkel → Hell → Sonnenlicht).
+
+Hinweise zur Dateigrenze sprechen von «Grenze des Browsers» statt «Android»: die Grenze kommt von Chrome (Android und PC). Safari auf iOS hat sie laut Chromium-Fehlerbericht 408128761 nicht; iOS ist ungetestet.
+
+Tests: `src/data/backup.test.ts`, `e2e/setup.mjs`.

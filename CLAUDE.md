@@ -7,11 +7,12 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 ## Grundsätze
 
 - **Kein Backend.** Alle Daten liegen lokal in IndexedDB (Dexie). Sicherung über JSON-Export/-Import (Einstellungen → Sicherung).
+- **Keine Firmendaten im Repo** (öffentlich). Firmenname, Haftungshinweis und Logo kommen als Setup-Datei, Projekte als Projekt-Datei (beides JSON, `src/data/backup.ts`).
 - **Offline zuerst.** Alles (Schriften, Icons) wird lokal gebündelt, kein CDN. Service Worker via `vite-plugin-pwa`.
 - **Versand über das Android-Teilen-Menü** (`navigator.share({ files })`). `mailto:` kann keine Anhänge. Fallback am PC: Download.
 - **Datenschutz:** keine Tracker, keine externen Dienste. Spracheingabe über die Tastatur des Geräts (z.B. FUTO Keyboard), nicht über die Web Speech API.
 - **Design-Vorlage:** `design/Designentscheidungen.md` (verbindliche Zusammenfassung, geht bei Widersprüchen vor; neuer und vorrangig sind die Feedback-Entscheide in `UEBERGABE.md`, Abschnitt 10) und `design/Baukontrolle_Prototyp.html` (Claude Design, gebündelt). Screens dort: kontrollen, neu, editor, signieren, unterschreiben, abschliessen, pdf, maengel, einstellungen, mail. Die Inhalte (Checkliste, Massnahmen, Texte) stehen in `src/data/catalog.ts`.
-- Touch-Ziele mindestens 48 px. Drei Farbmodi: Dunkel, Hell, Sonnenlicht (`src/styles/themes.ts`).
+- Touch-Ziele mindestens 48 px. Drei Farbmodi: Dunkel, Hell, Sonnenlicht (`src/styles/themes.ts`). Umrisse von Knöpfen und Feldern nutzen `--ctl-border` (mindestens 3:1 zum Grund), Trennlinien `--color-divider`.
 - **Handy:** Breakpoint `max-width: 600px` (CSS in `app.css`, Hook `useHandy()` in `src/ui/handy.ts`). Kurz-/Langtexte mit `.nur-handy` / `.nur-gross`. Am Handy: Titel in eigener Zeile, Dialoge im Vollbild, Listenknöpfe unter dem Text, Durchsicht als lesbare Liste (kein verkleinertes A4), PDF mit «Vergrössern». `max-height: 520px` (Handy quer): Unterschrift im Vollbild. Tablet und Handy haben getrennte Daten (Sicherung exportieren/importieren).
 
 ## Struktur
@@ -43,4 +44,5 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 6. ✅ Bausteine unten anfügen (Symbole): Freitext (Text/Zeichnen), Skizze (Farben, Dicke, Radierer, + Platz; Stift zeichnet, Finger scrollt) – im Protokoll nach den Kontrollbemerkungen; Logo-Upload (Einstellungen → Firma); Icons als generiertes CSS (`npm run icons`, läuft vor jedem Build) statt Icon-Schrift; Inter nur Latein
 6b. ✅ Feedback aus dem ersten Test (UEBERGABE.md, Abschnitt 10): Checkliste nicht im Protokoll, mehrere Anmerkungen pro Prüfpunkt, feste Blockreihenfolge, «Später senden»/«Zu senden», Fotos separat (nicht im PDF; beim Abschliessen wahlweise mitsenden (ZIP bzw. einzeln), «Fotos nicht löschen», sonst Löschfrist, Einstellungen → Speicher)
 6c. ✅ Testbericht und Bewertung vom 10.12.2026 (UEBERGABE.md, Abschnitt 11): Senden in Teilen (Android: höchstens 10 Dateien), Polier aus Projekt/Objekt, Sperre erst nach der Polier-Unterschrift, Endzeit änderbar, Nummern ohne Wiederverwendung, Hinweis bei neuer Version, Auffangnetz, Einrichten-Liste, Vorschlag der Beurteilung, klarere Begriffe («Zur Unterschrift» → «Abschliessen» → «Protokoll senden»)
-7. ⬜ Hosting (privates Repo → Cloudflare Pages oder Netlify) und Test auf dem Tablet
+6d. ✅ Verteilen (UEBERGABE.md, Abschnitt 12): GitHub Pages über `.github/workflows/pages.yml`, Setup-Datei (Firma, Haftungshinweis, Standardlogo), Projekt-Datei mit eigenem Logo, Hinweis zur Grenze von 10 Dateien beim Teilen, Kontraste und Tippziele nachgemessen
+7. ⬜ Pages im Repo einschalten (Settings → Pages → Source: «GitHub Actions») und Test auf dem Tablet

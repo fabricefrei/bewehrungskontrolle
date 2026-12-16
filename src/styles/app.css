@@ -29,6 +29,46 @@ button {
 .btn {
   border-width: var(--bw);
 }
+/* Umrisse von Bedienelementen (Knöpfe, Felder, Auswahl) sind kräftiger als Trennlinien: mindestens 3:1 zum Grund,
+   damit sie draussen als Knopf bzw. Feld erkennbar bleiben (--ctl-border, themes.ts) */
+.btn-secondary,
+.input {
+  border-color: var(--ctl-border);
+}
+/* Hauptaktion gefüllt (Entscheid 16.12.2026, vorher nur Kontur): in allen Modi auf einen Blick erkennbar, auch im Sonnenlicht.
+   Schrift in der Farbe des Grunds: mindestens 5.5:1 auf dem Akzent. */
+.btn-primary,
+.btn-primary:hover {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-bg);
+  font-weight: 600;
+}
+.btn-primary:active {
+  background: color-mix(in srgb, var(--color-accent) 82%, var(--color-text));
+}
+.btn-primary .muted {
+  color: inherit;
+}
+/* Fokusring auf dem gefüllten Knopf: mit Abstand, damit er sich vom Knopf abhebt */
+.btn-primary:focus-visible {
+  outline-offset: 3px;
+}
+/* Farbmodus in der Kopfzeile: ein Tipp wechselt Dunkel → Hell → Sonnenlicht (draussen ohne Umweg über die Einstellungen) */
+.modus-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: var(--bw) solid var(--ctl-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 22px;
+  cursor: pointer;
+}
 
 .app {
   height: 100%;
@@ -141,7 +181,7 @@ button {
   align-items: center;
   min-height: 96px;
   padding: 0 16px 0 0;
-  border: max(1px, var(--card-bw)) solid var(--color-divider);
+  border: max(1px, var(--card-bw)) solid var(--ctl-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
@@ -250,7 +290,7 @@ textarea.input.big {
 .toggle2 {
   display: grid;
   grid-template-columns: repeat(2, 80px);
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -264,7 +304,7 @@ textarea.input.big {
   cursor: pointer;
 }
 .toggle2 button + button {
-  border-left: 1px solid var(--color-divider);
+  border-left: 1px solid var(--ctl-border);
 }
 .toggle2 button.on {
   background: var(--sel-bg);
@@ -373,11 +413,11 @@ textarea.input.big {
   flex: 1;
   height: 10px;
   background: var(--track);
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
 }
 .progress > div {
   height: 100%;
-  background: var(--ok);
+  background: var(--ok-bar);
   transition: width 0.2s;
 }
 .strip {
@@ -624,7 +664,7 @@ textarea.input.big {
 .seg3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -646,7 +686,7 @@ textarea.input.big {
   cursor: pointer;
 }
 .seg3 > * + * {
-  border-left: 1px solid var(--color-divider) !important;
+  border-left: 1px solid var(--ctl-border) !important;
 }
 .seg3 > [aria-pressed='true'] {
   background: var(--sel-bg);
@@ -662,7 +702,7 @@ textarea.input.big {
 }
 .wx {
   display: flex;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -678,7 +718,7 @@ textarea.input.big {
   cursor: pointer;
 }
 .wx button + button {
-  border-left: 1px solid var(--color-divider);
+  border-left: 1px solid var(--ctl-border);
 }
 .wx button[aria-pressed='true'] {
   background: var(--color-text);
@@ -700,7 +740,7 @@ textarea.input.big {
 .temp-track {
   right: 0;
   background: var(--field-bg);
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
 }
 .temp-fill {
   background: var(--color-accent);
@@ -782,7 +822,7 @@ textarea.input.big {
   justify-content: center;
   gap: 1px;
   padding: 0;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -797,7 +837,7 @@ textarea.input.big {
 }
 .st-btns .st-ok[aria-pressed='true'] {
   background: var(--ok);
-  border-color: var(--ok);
+  border-color: var(--ok-ink);
   color: var(--on-fill);
 }
 .st-btns .st-m[aria-pressed='true'] {
@@ -825,9 +865,9 @@ textarea.input.big {
   flex-wrap: wrap;
 }
 .chip {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 14px;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   background: transparent;
   color: var(--color-text);
   font: inherit;
@@ -842,7 +882,7 @@ textarea.input.big {
   width: 100%;
   min-height: 104px;
   resize: vertical;
-  border: var(--field-bw) solid var(--color-divider);
+  border: var(--field-bw) solid var(--ctl-border);
   border-radius: var(--radius-md);
   background: var(--field-bg);
   color: var(--color-text);
@@ -890,7 +930,7 @@ textarea.input.big {
 .erg {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
@@ -931,7 +971,7 @@ textarea.input.big {
   gap: 12px;
   align-items: center;
   padding: 10px 14px;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
@@ -1065,7 +1105,7 @@ textarea.input.big {
   min-height: 260px;
   position: relative;
   background: #f3f5fe;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
@@ -1489,7 +1529,7 @@ textarea.input.big {
   justify-content: center;
   gap: 2px;
   padding: 0 12px;
-  border: 1px dashed var(--color-divider);
+  border: 1px dashed var(--ctl-border);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
@@ -1503,7 +1543,7 @@ textarea.input.big {
 .zeichenfeld {
   display: flex;
   flex-direction: column;
-  border: var(--field-bw) solid var(--color-divider);
+  border: var(--field-bw) solid var(--ctl-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--field-bg);
@@ -1966,7 +2006,7 @@ textarea.input.big {
   width: 48px;
   height: 48px;
   flex: none;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   background: var(--field-bg);
   color: var(--color-text);
@@ -1995,14 +2035,14 @@ textarea.input.big {
   right: 4px;
   z-index: 2;
   display: flex;
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--field-bg);
 }
 .bem-umschalter button {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
   border: 0;
@@ -2012,17 +2052,17 @@ textarea.input.big {
   cursor: pointer;
 }
 .bem-umschalter button + button {
-  border-left: 1px solid var(--color-divider);
+  border-left: 1px solid var(--ctl-border);
 }
 .bem-umschalter button[aria-pressed='true'] {
   background: var(--color-text);
   color: var(--color-bg);
 }
 .mit-umschalter .bem-text {
-  padding-right: 104px;
+  padding-right: 112px;
 }
 .mit-umschalter .zf-tools {
-  padding-right: 104px;
+  padding-right: 112px;
 }
 fieldset.ed-blocks {
   margin: 0;
