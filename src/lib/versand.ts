@@ -12,7 +12,10 @@ import { protokollPdf } from '../pdf';
 import { fmtDatum } from './format';
 import { herunterladen, kannTeilen, kopieren, teilen } from './share';
 
-/** Chrome auf Android teilt pro Vorgang höchstens 10 Dateien und 50 MB; mit etwas Reserve */
+/**
+ * Chrome teilt pro Vorgang höchstens 10 Dateien und 50 MB (Chromium: kMaxSharedFileCount, kMaxSharedFileBytes;
+ * zuletzt nachgeprüft am 16.12.2026); bei der Grösse mit etwas Reserve. Mehr lehnt der Browser ab (NotAllowedError).
+ */
 export const MAX_DATEIEN = 10;
 export const MAX_BYTES = 45_000_000;
 
@@ -57,6 +60,15 @@ export function pakete(dateien: File[], maxDateien = MAX_DATEIEN, maxBytes = MAX
 
 /** Kann das Gerät ZIP-Dateien teilen? (Chrome auf Android nicht: dort gehen die Fotos einzeln mit) */
 export const zipTeilbar = () => kannTeilen([new File(['PK'], 'Fotos.zip', { type: 'application/zip' })]);
+
+/**
+ * Gehen die Fotos auf diesem Gerät einzeln mit? (Teilen-Menü vorhanden, aber kein ZIP: Chrome auf Android.)
+ * Nur dann zählt jedes Foto als Datei und die Grenze von 10 Dateien wirkt sich aus.
+ */
+export const fotosEinzeln = () => kannTeilen([new File(['%PDF'], 'Protokoll.pdf', { type: 'application/pdf' })]) && !zipTeilbar();
+
+/** In wie vielen Teilen das Protokoll mit so vielen Fotos gesendet wird (nach Anzahl Dateien; grosse Fotos können mehr Teile ergeben) */
+export const teileFuer = (fotos: number, pdf = true) => Math.max(1, Math.ceil((fotos + (pdf ? 1 : 0)) / MAX_DATEIEN));
 
 /** Was mitgeht: das Protokoll und/oder Fotos (Original oder komprimiert) */
 export interface Auswahl {

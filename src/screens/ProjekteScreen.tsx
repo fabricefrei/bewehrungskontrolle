@@ -17,7 +17,7 @@ const HINTS: Record<Exclude<Mode, null>, string> = {
   edit: 'Projekt antippen, um Name, Nummer, Unternehmer und Objekte zu bearbeiten.',
   sort: 'Mit den Pfeilen die Reihenfolge ändern.',
   del: 'Zu löschendes Projekt wählen. Seine Protokolle werden ebenfalls gelöscht.',
-  exp: 'Projekt wählen. Exportiert werden Projektdaten, Objekte, Poliere und die Häufigen Mängel als Datei zum Teilen.',
+  exp: 'Projekt wählen. Exportiert werden Projektdaten, Objekte, Poliere, das Projektlogo und die Häufigen Mängel als Datei zum Weitergeben (ohne Protokolle).',
 };
 
 export function ProjekteScreen() {
@@ -66,7 +66,7 @@ export function ProjekteScreen() {
 
   return (
     <div className="content">
-      {settings && !mode && <Einrichten s={settings} />}
+      {settings && !mode && <Einrichten s={settings} onSetup={importieren} />}
       {zuSenden.length > 0 && !mode && (
         <section aria-label="Zu senden" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="section-head">
@@ -176,7 +176,7 @@ export function ProjekteScreen() {
 }
 
 /** Erste Einrichtung: was für ein vollständiges Protokoll und das Senden noch fehlt. Verschwindet, wenn alles erledigt ist. */
-function Einrichten({ s }: { s: Settings }) {
+function Einrichten({ s, onSetup }: { s: Settings; onSetup: () => void }) {
   const schritte: [boolean, string, string, Route][] = [
     [!!(s.name.trim() && s.firma.trim()), 'Name und Firma eintragen', 'Stehen im Kopf des Protokolls und bei «Kontrolle durch».', { name: 'einstellungen' }],
     [!!s.unterschrift, 'Eigene Unterschrift speichern', 'Dann genügt beim Unterschreiben ein Tipp.', { name: 'einstellungen', unterschrift: true }],
@@ -204,9 +204,18 @@ function Einrichten({ s }: { s: Settings }) {
           {!ok && <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />}
         </button>
       ))}
-      <button className="btn btn-ghost btn-48" style={{ alignSelf: 'flex-start', padding: '0 8px' }} onClick={() => updateSettings({ einrichtenAus: true })}>
-        Später, nicht mehr anzeigen
-      </button>
+      <div style={{ display: 'flex', gap: '0 16px', flexWrap: 'wrap' }}>
+        {/* Wer eine Setup-Datei der Firma erhalten hat, muss Firma, Logo und Haftungshinweis nicht von Hand eintragen */}
+        {!s.firma.trim() && (
+          <button className="btn btn-ghost btn-48" style={{ padding: '0 8px', gap: 6 }} onClick={onSetup}>
+            <i className="ph ph-download-simple ph-i" aria-hidden />
+            Setup-Datei der Firma importieren
+          </button>
+        )}
+        <button className="btn btn-ghost btn-48" style={{ padding: '0 8px' }} onClick={() => updateSettings({ einrichtenAus: true })}>
+          Später, nicht mehr anzeigen
+        </button>
+      </div>
     </section>
   );
 }

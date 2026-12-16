@@ -7,6 +7,7 @@ import { db } from '../../data/db';
 import type { Kontrolle } from '../../data/model';
 import { bilderWaehlen } from '../../lib/bilder';
 import { fotoHinzufuegen, fotosVon, mb } from '../../lib/fotos';
+import { MAX_DATEIEN, fotosEinzeln, teileFuer } from '../../lib/versand';
 import { useToast } from '../../ui/Toast';
 
 export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGruppe'>; offen: boolean }) {
@@ -44,6 +45,15 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
         )}
       </div>
       <div className="block-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {fotos.length >= MAX_DATEIEN && fotosEinzeln() && (
+          <div className="auswahl-warnung" role="status" style={{ marginTop: 0 }}>
+            <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
+            <span>
+              Android teilt höchstens {MAX_DATEIEN} Dateien auf einmal, also das Protokoll und {MAX_DATEIEN - 1} Fotos. Mit {fotos.length} Fotos geht das Senden in {teileFuer(fotos.length)} Teilen: pro Teil
+              einmal «Senden» tippen, jeder Teil wird eine eigene Mail.
+            </span>
+          </div>
+        )}
         {fotos.length > 0 && (
           <div className="fotos-grid">
             {fotos.map((f, i) => (

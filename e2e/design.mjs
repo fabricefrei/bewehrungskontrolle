@@ -28,7 +28,7 @@ const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole
 await fc.setFiles(HERE + 'seed2.json');
 await page.getByText('Importiert').waitFor();
 const sec = await page.locator('section h3').allInnerTexts();
-expect(sec.join('|') === 'Profil|Firma|Versand|Sicherung|Speicher (Fotos)|Darstellung', 'Einstellungen: ' + sec.join('|'));
+expect(sec.join('|') === 'Profil|Firma|Setup-Datei|Versand|Sicherung|Speicher (Fotos)|Darstellung', 'Einstellungen: ' + sec.join('|'));
 expect((await page.getByText('Protokoll-Editor').count()) === 0, 'Layout-Wahl noch vorhanden');
 await page.screenshot({ path: out + '/app/50-einstellungen.png' });
 step('Einstellungen wie Prototyp: ' + sec.join(', ') + '; keine Layout-Wahl');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { exportAll } from '../data/backup';
+import { exportAll, exportSetup } from '../data/backup';
 import { db, fotoGruppe, requestPersistence, updateSettings } from '../data/db';
 import type { Kontrolle, Mode, Settings } from '../data/model';
 import { behaltenSetzen, fotoFrist, fotoStand, mailGrenze, mb } from '../lib/fotos';
@@ -43,6 +43,10 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
     toast('Sicherung exportiert');
   };
   const [doImport, importDialog] = useImport();
+  const setupExport = async () => {
+    const r = await shareOrDownload(await exportSetup(), 'Setup Baukontrolle');
+    if (r !== 'cancelled') toast('Setup-Datei exportiert');
+  };
 
   return (
     <div className="content" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '36px 32px', alignContent: 'start' }}>
@@ -119,6 +123,21 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
             Haftungshinweis
           </label>
           <Textbereich id="st-hinweis" className="input big" rows={5} value={settings.hinweis} onWert={set('hinweis')} />
+        </div>
+      </Section>
+
+      <Section title="Setup-Datei">
+        <p className="muted small" style={{ margin: 0 }}>
+          Firmenname, Adresse, Haftungshinweis, Logo und Häufige Mängel als Datei: einmal einrichten, exportieren und an alle weitergeben, die die App nutzen. Sie importieren die Datei hier. Name,
+          Unterschrift und Mail-Adresse sind nicht darin.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doImport}>
+            Setup importieren
+          </button>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={setupExport}>
+            Setup exportieren
+          </button>
         </div>
       </Section>
 

@@ -246,7 +246,7 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
               return (
                 <div key={it.id} className="check-item" data-punkt={it.id}>
                   <div className="check-row">
-                    <div style={{ flex: '1 1 220px', minWidth: 0, opacity: v === 'nr' ? 0.5 : 1 }}>
+                    <div style={{ flex: '1 1 220px', minWidth: 0, opacity: v === 'nr' ? 0.7 : 1 }}>
                       <div style={{ fontSize: multi ? 17 : 18, fontWeight: multi ? 400 : 500, textDecoration: v === 'nr' ? 'line-through' : 'none' }}>{it.label}</div>
                       {it.sub && (
                         <div className="muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
@@ -425,8 +425,8 @@ export function BemBlock({ k, upd }: BlockProps) {
 // ---------- Kontrollbeurteilung ----------
 
 const ERG: { id: Ergebnis; short: string; c: string; tint: string }[] = [
-  { id: 'gruen', short: 'Stichprobenartig kontrolliert, i.O.', c: 'var(--ok)', tint: 'var(--ok-bg)' },
-  { id: 'orange', short: 'Stichprobenartig kontrolliert mit Mängeln', c: 'var(--warn)', tint: 'var(--warn-bg)' },
+  { id: 'gruen', short: 'Stichprobenartig kontrolliert, i.O.', c: 'var(--ok-ink)', tint: 'var(--ok-bg)' },
+  { id: 'orange', short: 'Stichprobenartig kontrolliert mit Mängeln', c: 'var(--warn-ink)', tint: 'var(--warn-bg)' },
 ];
 
 export function ErgBlock({ k, upd }: BlockProps) {

@@ -3,9 +3,14 @@ import { zeichnungPng } from '../lib/zeichnung';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import type { PdfExtra, PdfFirma } from './protokoll';
 
-/** Firmenangaben fürs PDF: beim abgeschlossenen Protokoll die eingefrorenen, sonst die aktuellen */
-export function firmaFuer(k: Kontrolle, s: Settings): PdfFirma {
-  return k.abschluss ?? { firma: s.firma, adresse: s.adresse, hinweis: s.hinweis, logo: s.logo };
+/** Aktuelle Firmenangaben: aus den Einstellungen; hat das Projekt ein eigenes Logo, ersetzt es das Standardlogo */
+export function firmaAktuell(p: Projekt | undefined, s: Settings): PdfFirma {
+  return { firma: s.firma, adresse: s.adresse, hinweis: s.hinweis, logo: p?.logo ?? s.logo };
+}
+
+/** Firmenangaben fürs Protokoll: beim abgeschlossenen die eingefrorenen, sonst die aktuellen */
+export function firmaFuer(k: Kontrolle, p: Projekt | undefined, s: Settings): PdfFirma {
+  return k.abschluss ?? firmaAktuell(p, s);
 }
 
 /** Angefügte Bausteine (sichtbar und mit Inhalt), in der Reihenfolge des Editors, als Text und Bilder. Fotos gehören nicht ins Protokoll. */
@@ -43,6 +48,6 @@ export function skizzenFuer(k: Kontrolle): Record<string, string> {
 export async function protokollPdf(k: Kontrolle, p: Projekt | undefined, s: Settings): Promise<File> {
   // pdf-lib erst bei Bedarf laden: hält den App-Start schlank
   const { erzeugePdf } = await import('./protokoll');
-  const bytes = await erzeugePdf(k, p, firmaFuer(k, s), extrasFuer(k), skizzenFuer(k));
+  const bytes = await erzeugePdf(k, p, firmaFuer(k, p, s), extrasFuer(k), skizzenFuer(k));
   return new File([bytes as BlobPart], dateiName(k, p), { type: 'application/pdf' });
 }

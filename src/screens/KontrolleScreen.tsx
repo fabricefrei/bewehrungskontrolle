@@ -299,7 +299,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                         <button
                           className="btn btn-secondary"
                           title="Alle offenen Prüfpunkte als kontrolliert markieren"
-                          style={{ height: 44, gap: 6, padding: '0 14px', fontSize: 15 }}
+                          style={{ height: 48, gap: 6, padding: '0 14px', fontSize: 15 }}
                           onClick={(e) => {
                             e.stopPropagation();
                             upd(alleOk);

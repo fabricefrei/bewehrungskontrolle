@@ -18,6 +18,7 @@ export interface Projekt {
   objekte: Objekt[];
   sort: number;
   letzteBk?: number; // höchste vergebene Protokollnummer: gelöschte Nummern werden nicht neu vergeben
+  logo?: string; // eigenes Logo für dieses Projekt (Data-URL); ersetzt im Protokoll das Standardlogo aus den Einstellungen
   createdAt: number;
 }
 
