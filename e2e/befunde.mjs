@@ -227,7 +227,7 @@ await abschliessen(page);
 const v = page.locator('.versand');
 await v.getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await v.getByRole('button', { name: 'Senden · Teil 1 von 2' }).waitFor();
-await v.getByText('Android teilt höchstens 10 Dateien auf einmal').waitFor();
+await v.getByText('Beim Senden gehen höchstens 10 Dateien und 50 MB auf einmal').waitFor();
 await page.screenshot({ path: out + '/senden-teile.png' });
 let t0 = await page.evaluate(() => performance.now());
 await v.getByRole('button', { name: 'Senden · Teil 1 von 2' }).click();

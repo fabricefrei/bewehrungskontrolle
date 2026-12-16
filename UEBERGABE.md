@@ -49,7 +49,7 @@ CI (`.github/workflows/ci.yml`): `npm ci`, `lint`, `test`, `build`. Die Browser-
 
 - **React 19 + TypeScript + Vite**, `vite-plugin-pwa` (Workbox). Kein Router-Paket: Hash-Routing in `src/ui/route.ts`, damit die Android-Zurück-Taste funktioniert.
 - **Dexie** (`src/data/db.ts`), Tabellen `projekte`, `kontrollen`, `settings` (ein Datensatz `id: 'settings'`), seit `version(2)` auch `fotos` (Originaldateien als Blob). Das Upgrade auf Version 2 übernimmt Fotos aus alten «Fotos»-Bausteinen; dasselbe macht der Import alter Sicherungen (`fotosAusBausteinen`).
-- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell/Sonnenlicht (`themes.ts`, CSS-Variablen). Primäre Buttons haben Kontur, keine Füllung. Touch-Ziele ≥ 48 px.
+- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell/Sonnenlicht (`themes.ts`, CSS-Variablen). Primäre Buttons sind gefüllt (seit 16.12.2026). Touch-Ziele ≥ 48 px.
 - **Icons:** Phosphor als generiertes CSS mit SVG-Masken (`src/styles/icons.css`). Neues Icon: `<i className="ph ph-name" />` schreiben, `npm run icons` (läuft auch vor jedem Build). Das Paket `@phosphor-icons/core` liefert die SVGs (devDependency).
 - **Schrift:** Inter (nur Latein und Latein erweitert, woff2) über `@fontsource/inter`.
 - **PDF:** `pdf-lib` mit Standardschrift Helvetica (WinAnsi; Zeichen ausserhalb werden ersetzt, Emojis weggelassen: `pdfText()`). Vorschau mit `pdfjs-dist` (Android-Chrome zeigt PDFs nicht inline). Beides wird per dynamischem Import nachgeladen; der Worker (`.mjs`) ist im Precache (`vite.config.ts`: `globPatterns` mit `mjs`, `maximumFileSizeToCacheInBytes` 3 MB).
@@ -248,6 +248,8 @@ Nicht in dieser Umgebung prüfbar, am Tablet zu bestätigen:
 | «entfällt»-Punkte mit 50 % Deckkraft kaum lesbar (2.9:1) | 70 % |
 | Tippziele 44 px («Alles i.O.», Mängel-Chips, Umschalter Text/Stift) | 48 px |
 
-Offen (Entscheid des Nutzers, ändert `design/Designentscheidungen.md`): Hauptknopf gefüllt statt nur mit Kontur (im Modus Sonnenlicht ist er heute schwächer als der Zweitknopf); Farbmodus schneller erreichbar (heute zuunterst in den Einstellungen).
+Entschieden und umgesetzt (16.12.2026, `design/Designentscheidungen.md` nachgeführt): Hauptknopf gefüllt statt nur mit Kontur (`.btn-primary` in `app.css`; im Modus Sonnenlicht war er schwächer als der Zweitknopf); Farbmodus mit einem Knopf in der Kopfzeile wechselbar (`modus-btn` in `App.tsx`, Dunkel → Hell → Sonnenlicht).
+
+Hinweise zur Dateigrenze sprechen von «Grenze des Browsers» statt «Android»: die Grenze kommt von Chrome (Android und PC). Safari auf iOS hat sie laut Chromium-Fehlerbericht 408128761 nicht; iOS ist ungetestet.
 
 Tests: `src/data/backup.test.ts`, `e2e/setup.mjs`.

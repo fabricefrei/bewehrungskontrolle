@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_SETTINGS, getSettings, requestPersistence } from './data/db';
+import { db, DEFAULT_SETTINGS, getSettings, requestPersistence, updateSettings } from './data/db';
+import type { Mode } from './data/model';
 import { fotosAufraeumen } from './lib/fotos';
 import { useToast } from './ui/Toast';
 import { applyTheme } from './styles/themes';
@@ -51,6 +52,13 @@ function useNeueVersion() {
 }
 
 let aufgeraeumt = false;
+
+/** Farbmodi in der Reihenfolge des Wechsels, mit Symbol und Name */
+const MODI: [Mode, string, string][] = [
+  ['dunkel', 'ph-moon', 'Dunkel'],
+  ['hell', 'ph-sun-dim', 'Hell'],
+  ['sonnenlicht', 'ph-sun', 'Sonnenlicht'],
+];
 
 export default function App() {
   const route = useRoute();
@@ -146,6 +154,14 @@ export default function App() {
       break;
   }
 
+  const modusNr = Math.max(0, MODI.findIndex(([m]) => m === settings.mode));
+  const modus = MODI[modusNr];
+  const modusDanach = MODI[(modusNr + 1) % MODI.length];
+  const modusWechseln = async () => {
+    await updateSettings({ mode: modusDanach[0] });
+    toast('Darstellung: ' + modusDanach[2]);
+  };
+
   const goBack = () => {
     if (!back) return;
     if (back[2]) zurueck(back[0]);
@@ -162,6 +178,9 @@ export default function App() {
           </button>
         )}
         <div className="topbar-title">{title}</div>
+        <button className="modus-btn" aria-label={`Darstellung: ${modus[2]}. Tippen wechselt zu ${modusDanach[2]}`} title={`Darstellung: ${modus[2]}`} onClick={modusWechseln}>
+          <i className={'ph ' + modus[1]} aria-hidden />
+        </button>
         {!online && (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 'var(--radius-md)', background: 'var(--offline-bg)', color: 'var(--on-fill)', fontSize: 14, fontWeight: 500 }}>
             <i className="ph ph-wifi-slash" style={{ fontSize: 18 }} aria-hidden />

@@ -139,10 +139,10 @@ expect((await fo.locator('.auswahl-warnung').count()) === 0, 'Hinweis schon bei 
 await waehle(fo.getByRole('button', { name: 'Mediathek' }), fotos(3, 9));
 await fo.locator('figure img').nth(11).waitFor();
 const hinweis = (await fo.locator('.auswahl-warnung').innerText()).replace(/\s+/g, ' ');
-expect(hinweis.includes('höchstens 10 Dateien auf einmal') && hinweis.includes('Mit 12 Fotos geht das Senden in 2 Teilen'), 'Hinweis im Fotobereich: ' + hinweis);
+expect(hinweis.includes('höchstens 10 Dateien auf einmal') && hinweis.includes('Mit 12 Fotos werden es 2 Mails: die erste mit dem Protokoll und 9 Fotos, die zweite mit den übrigen 3 Fotos'), 'Hinweis im Fotobereich: ' + hinweis);
 await fo.scrollIntoViewIfNeeded();
 await page.screenshot({ path: out + '/04-fotos-hinweis.png' });
-step('Fotos: kein Hinweis bei 9, ab 10 Fotos Hinweis «höchstens 10 Dateien … in 2 Teilen»');
+step('Fotos: kein Hinweis bei 9, ab 10 Fotos Hinweis «höchstens 10 Dateien … 2 Mails: Protokoll und 9 Fotos, dann die übrigen 3»');
 
 await zurUnterschrift(page);
 expect((await page.locator('.blatt .bl-logo').getAttribute('src')) === LOGO_PROJEKT, 'Blatt zeigt nicht das Projektlogo');
@@ -165,11 +165,11 @@ await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('bauko
 expect((await db('kontrollen'))[0].abschluss.logo === LOGO_PROJEKT, 'abgeschlossenes Protokoll hat sein Logo verloren');
 
 const zeile = page.locator('.auswahl-zeile', { hasText: 'Fotos mitsenden' });
-expect((await zeile.innerText()).replace(/\s+/g, ' ').includes('mit dem Protokoll in 2 Teilen (höchstens 10 Dateien auf einmal)'), 'Senden: kein Hinweis vor dem Häkchen: ' + (await zeile.innerText()));
+expect((await zeile.innerText()).replace(/\s+/g, ' ').includes('ergibt mit dem Protokoll 2 Mails (höchstens 10 Dateien auf einmal)'), 'Senden: kein Hinweis vor dem Häkchen: ' + (await zeile.innerText()));
 await zeile.locator('input').check();
 await page.getByRole('button', { name: /Senden · Teil 1 von 2/ }).waitFor();
 const warn = (await page.locator('.versand .auswahl-warnung').innerText()).replace(/\s+/g, ' ');
-expect(warn.includes('höchstens 10 Dateien auf einmal (und höchstens 50 MB)') && warn.includes('in 2 Teilen'), 'Senden: Hinweis: ' + warn);
+expect(warn.includes('höchstens 10 Dateien und 50 MB auf einmal') && warn.includes('Darum werden es 2 Mails'), 'Senden: Hinweis: ' + warn);
 await page.screenshot({ path: out + '/05-senden-hinweis.png' });
 await page.getByRole('button', { name: /Senden · Teil 1 von 2/ }).click();
 await page.getByRole('button', { name: /Senden · Teil 2 von 2/ }).click();
@@ -177,6 +177,22 @@ await page.waitForFunction(() => window.__shares.length === 2);
 const shares = await page.evaluate(() => window.__shares);
 expect(shares[0].length === 10 && shares[1].length === 3 && shares[0][0].endsWith('.pdf'), 'Teile: ' + shares.map((x) => x.length));
 step('Senden: Hinweis schon vor dem Häkchen, danach «Teil 1 von 2»; geteilt werden 10 + 3 Dateien');
+
+// ---------- Hauptknopf gefüllt, Farbmodus in der Kopfzeile ----------
+const farben = () => page.evaluate(() => { const b = document.querySelector('.btn-primary'); const s = getComputedStyle(b); const r = getComputedStyle(document.documentElement); return { bg: s.backgroundColor, fg: s.color, mode: document.documentElement.style.colorScheme, akzent: r.getPropertyValue('--color-accent').trim() }; });
+const f1 = await farben();
+expect(f1.bg !== 'rgba(0, 0, 0, 0)' && f1.bg !== f1.fg, 'Hauptknopf ist nicht gefüllt: ' + JSON.stringify(f1));
+await page.getByRole('button', { name: /^Darstellung: Dunkel/ }).click();
+await page.getByRole('button', { name: /^Darstellung: Hell/ }).waitFor();
+expect((await db('settings'))[0].mode === 'hell' && (await farben()).mode === 'light', 'Farbmodus wechselt nicht auf Hell');
+await page.getByRole('button', { name: /^Darstellung: Hell/ }).click();
+await page.getByRole('button', { name: /^Darstellung: Sonnenlicht/ }).waitFor();
+const f3 = await farben();
+expect((await db('settings'))[0].mode === 'sonnenlicht' && f3.bg !== f1.bg && f3.bg !== 'rgba(0, 0, 0, 0)', 'Sonnenlicht: ' + JSON.stringify(f3));
+await page.screenshot({ path: out + '/06-sonnenlicht.png' });
+await page.getByRole('button', { name: /^Darstellung: Sonnenlicht/ }).click();
+await page.getByRole('button', { name: /^Darstellung: Dunkel/ }).waitFor();
+step('Hauptknopf gefüllt; Knopf in der Kopfzeile wechselt Dunkel → Hell → Sonnenlicht → Dunkel und speichert die Wahl');
 
 expect(errors.length === 0, 'Fehler in der Konsole: ' + errors.join(' | '));
 console.log('keine Fehler');

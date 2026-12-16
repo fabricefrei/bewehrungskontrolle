@@ -210,7 +210,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
  * Abgeschlossen: senden (Teilen-Menü) oder später senden (in der App ablegen), ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
  * Im Normalfall geht nur das Protokoll; Fotos mit einem Häkchen dazu, Grösse und Löschen unter «Foto-Optionen».
  * Die Dateien werden aufbereitet, bevor getippt wird: der Browser erlaubt das Teilen nur kurz nach dem Tipp.
- * Mehr als 10 Dateien oder 50 MB teilt Chrome auf Android nicht in einem Vorgang: dann in mehreren Teilen.
+ * Mehr als 10 Dateien oder 50 MB teilt Chrome (Android und PC; Safari auf iOS hat die Grenze nicht) nicht in einem Vorgang: dann in mehreren Teilen.
  */
 function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; settings: Settings }) {
   const toast = useToast();
@@ -362,7 +362,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
                 <span style={{ fontSize: 18, fontWeight: 500 }}>Fotos mitsenden</span>
                 <span className="muted" style={{ fontSize: 14 }}>
                   {fotoStand(alle, fotoFrist(settings), !!k.fotosBehalten)}
-                  {!mitFotos && inTeilen > 1 ? ` · ${mitPdf ? 'mit dem Protokoll ' : ''}in ${inTeilen} Teilen (höchstens ${MAX_DATEIEN} Dateien auf einmal)` : ''}
+                  {!mitFotos && inTeilen > 1 ? ` · ergibt ${mitPdf ? 'mit dem Protokoll ' : ''}${inTeilen} Mails (höchstens ${MAX_DATEIEN} Dateien auf einmal)` : ''}
                 </span>
               </span>
               <span className="muted">{mitFotos && fehlend.length ? '…' : mb(original || !mitFotos ? alle.reduce((n, f) => n + f.groesse, 0) : fotoGroesse)}</span>
@@ -412,7 +412,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           <div className="auswahl-warnung" role="status">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Android teilt höchstens {MAX_DATEIEN} Dateien auf einmal (und höchstens 50 MB). Darum geht es in {teile} Teilen: nach jedem Teil nochmals auf «Senden» tippen. Jeder Teil wird eine eigene Mail.
+              Beim Senden gehen höchstens {MAX_DATEIEN} Dateien und 50 MB auf einmal (Grenze des Browsers). Darum werden es {teile} Mails: nach jeder nochmals auf «Senden» tippen, der Knopf zeigt den nächsten Teil.
             </span>
           </div>
         )}

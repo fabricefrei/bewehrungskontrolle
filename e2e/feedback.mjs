@@ -360,6 +360,8 @@ expect((await page.locator('[data-punkt="u1"] .bem-umschalter').count()) === 0, 
 await page.locator('.anfuegen').getByRole('button', { name: 'Freitext' }).click();
 expect((await page.locator('[data-block^="freitext-"] .bem-umschalter').count()) === 0 && (await page.locator('[data-block^="freitext-"] textarea').count()) === 1, 'Handy: Freitext mit Umschalter');
 await page.setViewportSize({ width: 820, height: 1180 });
+// Die Ansicht stellt nach dem Wechsel der Breite um: darauf warten, statt sofort zu zählen (sonst schlägt der Test gelegentlich fehl)
+await page.locator('[data-punkt="u1"] .bem-umschalter').waitFor({ timeout: 5000 }).catch(() => {});
 expect((await page.locator('[data-punkt="u1"] .bem-umschalter').count()) === 1, 'Tablet: Umschalter fehlt');
 await page.setViewportSize({ width: 390, height: 844 });
 step('Handy: kein Umschalter Text/Stift (Anmerkung, Freitext), am Tablet weiterhin');

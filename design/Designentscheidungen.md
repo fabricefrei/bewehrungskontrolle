@@ -6,13 +6,15 @@ Stand: 13.10.2026 · Prototyp: `Baukontrolle-v2.dc.html` · Offline-Version: `Ba
 
 - Tablet-App für die Bewehrungskontrolle auf der Baustelle. Hochformat ist Standard (820 × 1180), Querformat ist möglich.
 - Zielgeräte sind Samsung-Tablets, auch ältere mit One UI 5. Es werden keine iOS-Funktionen wie Kurzbefehle verwendet.
-- Design-System Nocturne: dunkler Grund, Schrift Inter, Phosphor-Icons, Akzentfarbe Violett. Primäre Buttons haben eine Kontur und keine Füllung.
+- Design-System Nocturne: dunkler Grund, Schrift Inter, Phosphor-Icons, Akzentfarbe Violett. Primäre Buttons sind gefüllt (Akzentfarbe, Schrift in der Farbe des Grunds); bis 16.12.2026 hatten sie nur eine Kontur und waren im Modus Sonnenlicht schwächer als der Zweitknopf.
 - Es gibt nur eine Variante und keine Folien.
 - Tippziele sind mindestens 44 px gross, in der Regel 48–56 px.
 
 ## Darstellung und Lesbarkeit
 
 - Es gibt drei Modi: **Dunkel** (Standard, blendarm), **Hell** und **Sonnenlicht** (maximaler Kontrast, 2 px dicke Linien).
+- Der Modus lässt sich auf jedem Screen mit einem Knopf in der Kopfzeile wechseln (ein Tipp: Dunkel → Hell → Sonnenlicht) und weiterhin in den Einstellungen wählen.
+- Umrisse von Knöpfen und Feldern haben mindestens 3:1 Kontrast zum Grund; Trennlinien sind feiner.
 - Der dunkle Modus ist für den Einsatz im Freien aufgehellt, bleibt aber klar dunkel:
   - Der Hintergrund ist dunkler, die Flächen sind heller.
   - Der Text ist fast weiss, auch Nebentexte sind hell.

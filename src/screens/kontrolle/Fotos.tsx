@@ -49,8 +49,9 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
           <div className="auswahl-warnung" role="status" style={{ marginTop: 0 }}>
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Android teilt höchstens {MAX_DATEIEN} Dateien auf einmal, also das Protokoll und {MAX_DATEIEN - 1} Fotos. Mit {fotos.length} Fotos geht das Senden in {teileFuer(fotos.length)} Teilen: pro Teil
-              einmal «Senden» tippen, jeder Teil wird eine eigene Mail.
+              Beim Senden gehen höchstens {MAX_DATEIEN} Dateien auf einmal (Grenze des Browsers). Mit {fotos.length} Fotos werden es {teileFuer(fotos.length)} Mails: die erste mit dem Protokoll und{' '}
+              {MAX_DATEIEN - 1} Fotos, {teileFuer(fotos.length) === 2 ? (fotos.length === MAX_DATEIEN ? 'die zweite mit dem übrigen Foto' : `die zweite mit den übrigen ${fotos.length - MAX_DATEIEN + 1} Fotos`) : `die weiteren mit je bis zu ${MAX_DATEIEN} Fotos`}.
+              Dafür tippst du am Schluss {teileFuer(fotos.length)}-mal auf «Senden».
             </span>
           </div>
         )}
