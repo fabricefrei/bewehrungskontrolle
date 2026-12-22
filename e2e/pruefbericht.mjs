@@ -141,7 +141,12 @@ const vorher = await page.locator('.ed-scroll').evaluate((e) => e.scrollTop);
 await wisch([g.x + g.width * 0.8, g.y + 24], [g.x + g.width * 0.8 + 3, g.y - 250]);
 expect((await temp()) === 'nicht erfasst', 'Scrollen setzte ' + (await temp()));
 expect((await page.locator('.ed-scroll').evaluate((e) => e.scrollTop)) > vorher + 50, 'Wischen über den Regler scrollte nicht');
-g = await page.locator('.temp-griff').boundingBox();
+// Erst weiter, wenn das Scrollen ausgelaufen ist
+for (let alt = NaN; g.y !== alt; ) {
+  alt = g.y;
+  await page.waitForTimeout(300);
+  g = await page.locator('.temp-griff').boundingBox();
+}
 await wisch([g.x + g.width * 0.5, g.y + 24], [g.x + 26 + (g.width - 52) * 0.7, g.y + 24]);
 expect((await temp()) === '25 °C', 'Ziehen: ' + (await temp()));
 await page.touchscreen.tap(g.x + 26 + (g.width - 52) * 0.4, g.y + 24);

@@ -1,4 +1,4 @@
-# Übergabe – Baukontrolle (Stand 10.12.2026)
+# Übergabe – Baukontrolle (Stand 22.12.2026)
 
 Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit braucht. Ergänzend: `CLAUDE.md` (Kurzregeln, Befehle, Roadmap) und `design/Designentscheidungen.md` (verbindliche Designvorgaben).
 
@@ -25,10 +25,12 @@ Diese Datei fasst alles zusammen, was ein neuer Chat für die Weiterarbeit brauc
 | – | Feedback aus dem ersten Test des Nutzers (10 Punkte + Fotos-Konzept, siehe Abschnitt 10) | ✅ |
 | – | Testbericht und Bewertung des Ablaufs vom 10.12.2026 (28 Punkte, siehe Abschnitt 11) | ✅ |
 | – | Verteilen: GitHub Pages, Setup-Datei, Projekt-Datei mit Logo, Hinweis Dateigrenze, Kontraste (siehe Abschnitt 12) | ✅ |
-| 7 | Pages im Repo einschalten und Test auf dem echten Tablet | ⬜ offen |
+| – | Prüfbericht vom 22.12.2026 (25 Punkte, siehe Abschnitt 13) | ✅ |
+| 7 | GitHub Pages: live seit 16.12.2026, https://fabricefrei.github.io/bewehrungskontrolle/ | ✅ |
+| 8 | Test auf dem echten Tablet mit Stift | ⬜ offen |
 
-- Branch: `claude/fervent-bardeen-qt662i`. Pull Requests: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (Schritte 2–6, gemergt), fabricefrei/Bewehrungskontrolle-Protokoll-#3 (Handy-Format, Abgleich, Übergabe; gemergt), danach ein neuer PR mit dem Feedback. Ist ein PR gemergt, neue Arbeit auf einem frischen Stand von `main` beginnen und einen neuen PR öffnen.
-- Alles ist nur im Browser (Chromium) getestet, **nicht auf dem echten Tablet**.
+- Branch: `claude/fervent-bardeen-qt662i`. Pull Requests im früheren Repo: fabricefrei/Bewehrungskontrolle-Protokoll-#2 (Schritte 2–6, gemergt), fabricefrei/Bewehrungskontrolle-Protokoll-#3 (Handy-Format, Abgleich, Übergabe; gemergt), danach ein neuer PR mit dem Feedback. Ist ein PR gemergt, neue Arbeit auf einem frischen Stand von `main` beginnen und einen neuen PR öffnen.
+- Getestet im Browser (Chromium) und am 22.12.2026 im Android-Emulator (Android 15, Tablet und Smartphone; Stand vor den Änderungen aus Abschnitt 13), **nicht auf dem echten Tablet**.
 
 ## 3. Befehle
 
@@ -37,7 +39,7 @@ npm ci
 npm run dev          # Entwicklungsserver
 npm run build        # Icons generieren (prebuild) + Typprüfung + Build nach dist/
 npm run lint         # 2 bekannte Warnungen (react-refresh in Toast.tsx, ObjektEditor.tsx), 0 Fehler
-npm test             # Vitest, 41 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP, Setup-Datei)
+npm test             # Vitest, 50 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP, Setup-Datei)
 npm run icons        # src/styles/icons.css aus den im Code verwendeten ph-…-Klassen erzeugen
 npx vite preview --port 4173 --strictPort   # gebaute App, Voraussetzung für die Browser-Tests
 node e2e/design.mjs  # Browser-Tests, siehe e2e/README.md
@@ -107,6 +109,8 @@ scripts/icons.mjs             Icon-CSS-Generator
 
 ## 5. Abläufe und Regeln (umgesetzt)
 
+Neuer und vorrangig sind die Abschnitte 11 und 13.
+
 **Editor** (einspaltig, Blöcke in fester Reihenfolge): Projektdaten (zugeklappt) · Datum/Zeit (offen; Datum/Zeit automatisch, Änderung → «nachgetragen am …»; Betonierdatum Heute/Morgen bzw. Montag am Freitag/Datum; Witterung Sonnig/Bewölkt/Regen/Schnee und Temperatur −10…40 mit Slider und ± – beide bei jeder neuen Kontrolle leer) · Checkliste (✓ / Anmerkung / nicht relevant; «Alles i.O.» nur ohne Anmerkungen; pro Prüfpunkt mehrere Anmerkungen, je eine Zeile mit Text oder Skizze, «+ Anmerkung», Löschen mit Rückfrage; ein Chip aus den Häufigen Mängeln füllt die leere Zeile oder gibt eine neue) · Kontrollbemerkungen (zugeklappt; Anmerkungen aus der Checkliste automatisch; eigene Zeilen; Löschen fragt nach, leere Zeilen direkt) · Kontrollbeurteilung (i.O. / mit Mängeln + genau eine Massnahme).
 - Ein Tipp auf die Kopfleiste klappt auf/zu. Ein Menü ⋯ haben nur angefügte Bausteine (Ausblenden, Duplizieren, Titel ändern, Löschen); die festen Blöcke haben keines und kein «Pflicht»-Schild. Kein Verschieben (Feedback: der Aufbau ist gut so).
 - Ganz unten «Anfügen» mit Symbolen: Freitext (Text/Zeichnen) und Skizze kommen nach der Kontrollbeurteilung dazu und stehen im Protokoll nach den Kontrollbemerkungen. «Fotos» öffnet den Fotobereich (Kamera, Mediathek) – Fotos sind **nicht** Teil des Protokolls.
@@ -126,7 +130,7 @@ scripts/icons.mjs             Icon-CSS-Generator
 
 **Versand:** `navigator.share({ files, title, text })`; eigene Adresse vorher in die Zwischenablage; nach erfolgreichem Teilen `sentAt` (wenn das Protokoll dabei war). Die Dateien werden **vor** dem Tipp aufbereitet (`sendungVorbereiten`: PDF, verkleinerte Fotos), weil der Browser das Teilen nur rund 5 s nach dem Tipp erlaubt. Chrome auf Android teilt keine ZIP-Dateien und höchstens 10 Dateien bzw. 50 MB pro Vorgang: die Fotos gehen einzeln als JPEG mit, bei mehr in mehreren Teilen («Senden · Teil 1 von 2», ein Tipp pro Teil, `pakete()`). Lehnt der Browser ab, erscheint eine Meldung (kein stiller Download). Fallback am PC (kein Teilen): Download von PDF und ZIP.
 
-**Fotos:** Original in IndexedDB, dazu Vorschau. Status pro Foto «nicht gesichert» / «gesichert» (einmal geteilt oder gespeichert). Gesicherte Fotos werden beim App-Start nach der Frist gelöscht (Einstellungen → Speicher: 7/14/30/60/90 Tage oder nie), ausser bei «Fotos nicht löschen» (pro Kontrolle, im Abschluss-Screen und in Einstellungen → Speicher); nicht gesicherte nie. Hinweis beim Start, wenn in den nächsten 3 Tagen Fotos gelöscht werden. Listen zeigen z.B. «12 Fotos · werden am 15.11. gelöscht». Einstellungen → Speicher: Gesamtgrösse, Liste pro Kontrolle nach Grösse, Löschen pro Kontrolle, «Alle gesicherten Fotos löschen», Mail-Grenze. Fotos sind nicht in der JSON-Sicherung. Fotos ohne Kontrolle (gelöschter Entwurf, Projekt) räumt der Start auf.
+**Fotos:** Original in IndexedDB, dazu Vorschau. Status pro Foto «nicht gesichert» / «gesichert» (einmal geteilt oder gespeichert). Nach der Frist fragt die Startseite, ob übergebene Fotos gelöscht werden sollen, von selbst löscht die App nichts (Einstellungen → Speicher: 7/14/30/60/90 Tage oder nie), ausser bei «Fotos nicht löschen» (pro Kontrolle, im Abschluss-Screen und in Einstellungen → Speicher); nicht gesicherte nie. Hinweis beim Start, wenn in den nächsten 3 Tagen Fotos gelöscht werden. Listen zeigen z.B. «12 Fotos · werden am 15.11. gelöscht». Einstellungen → Speicher: Gesamtgrösse, Liste pro Kontrolle nach Grösse, Löschen pro Kontrolle, «Alle gesicherten Fotos löschen», Mail-Grenze. Fotos sind nicht in der JSON-Sicherung. Fotos ohne Kontrolle (gelöschter Entwurf, Projekt) räumt der Start auf.
 
 **Handy** (`max-width: 600px`): Bemerkungsfelder nur als Text, ohne Umschalter Text/Stift (gezeichnet wird am Tablet mit dem Stift; eine vorhandene Skizze bleibt und wird erwähnt). Titel in eigener Zeile, Kurztexte (`.nur-handy`/`.nur-gross`), Dialoge im Vollbild, Listenknöpfe unter dem Text, «Vergrössern» für Blatt und PDF; `max-height: 520px` → Unterschrift im Vollbild.
 
@@ -136,7 +140,7 @@ scripts/icons.mjs             Icon-CSS-Generator
 2. **Datum/Zeit** sind native Eingabefelder (`type=date/time`) statt Textfelder wie im Prototyp.
 3. **Polier** beim Unterschreiben: Eingabefeld mit Vorschlagsliste statt reiner Auswahl.
 4. **Zusätzlich zum Prototyp:** «Rückgängig» beim Unterschreiben, Hinweis «Speicher geschützt» (persistenter Speicher), Handy-Anpassungen, «Als Basis für neue Kontrolle».
-5. **Revisionen** haben denselben Dateinamen wie das Original (Frage offen: Suffix `_Rev1`?).
+5. **Revisionen** tragen `_Rev1` im Dateinamen (seit 22.12.2026).
 6. **Logo:** im Prototyp ein Platzhalter «Muster»; umgesetzt als Upload, ohne Logo steht der Firmenname.
 
 ## 7. Erkenntnisse und Stolpersteine
@@ -148,19 +152,20 @@ scripts/icons.mjs             Icon-CSS-Generator
 - pdf.js-Worker ist `.mjs` → muss in den Workbox-`globPatterns`, sonst funktioniert die Vorschau offline nicht.
 - Variablen in Komponenten vor Verwendung deklarieren: ein Fehler dieser Art (TDZ) liess die Durchsicht bei leerer Bemerkungszeile abstürzen und fiel erst im Browser-Test auf.
 - Textfelder, die direkt in die Datenbank schreiben (Einstellungen, Projekt), dürfen den Wert nicht sofort aus `useLiveQuery` übernehmen: der Cursor sprang sonst beim Ändern mitten im Text ans Ende. Dafür `Eingabe`/`Textbereich` aus `src/ui/Eingabe.tsx` verwenden (eigener Stand, solange das Feld den Fokus hat). Der Editor hat das Problem nicht (lokale Kopie mit Autosave).
-- Chrome auf Android teilt keine ZIP-Dateien über `navigator.share`; deshalb Fotos beim Teilen einzeln, beim Speichern als ZIP.
+- Chrome auf Android teilt keine ZIP-Dateien, **obwohl `navigator.canShare` es erlaubt** (Emulator-Test): `share` lehnt erst nach dem Tipp ab. Fotos gehen deshalb immer einzeln mit, ein ZIP gibt es nur beim Herunterladen am PC.
+- Ein eingefrorener Hintergrund-Tab mit laufender IndexedDB-Transaktion blockiert das Speichern in allen anderen Fenstern. Darum ruht ein verdecktes Fenster (`ui/fenster.ts`), und die Datenbank-Version wird nicht ohne Not erhöht (ein Upgrade würde an einem solchen Tab ebenfalls hängen); neue Felder ergänzt `nachfuehren()` in `db.ts` beim Start und nach dem Import.
 - Prettier ist nicht eingerichtet; der Code ist von Hand im Stil von Prettier mit `printWidth` ≈ 200 und einfachen Anführungszeichen formatiert. Nicht automatisch mit Standardbreite formatieren (macht riesige Diffs).
 - Testumgebung (Claude Code Cloud): Chromium unter `/opt/pw-browsers`, Playwright global unter `/opt/node22/lib/node_modules/playwright`; `e2e/pw.mjs` findet beides.
 
 ## 8. Tests
 
-- **Unit (Vitest, `npm test`):** `src/data/editor.test.ts`, `src/pdf/protokoll.test.ts` (echtes PDF erzeugen und zurücklesen), `src/lib/signatur.test.ts`, `src/lib/versand.test.ts`, `src/lib/fotos.test.ts` (Löschfrist, Listen-Text, CRC des ZIP).
-- **Browser (`e2e/`):** `design.mjs` prüft die Designentscheide, `feedback.mjs` die Punkte aus dem Feedback (inkl. ZIP-Inhalt, Löschen nach Frist, Migration alter Fotos), `befunde.mjs` die Punkte aus Abschnitt 11 (Polier, Senden in Teilen wie auf Android, Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz); `run1`–`run6`, `shots` decken Editor, Unterschriften, PDF/Versand/Offline, Bausteine und Handy ab. Anleitung in `e2e/README.md`.
+- **Unit (Vitest, `npm test`):** `src/data/editor.test.ts`, `src/pdf/protokoll.test.ts` (echtes PDF erzeugen und zurücklesen), `src/lib/signatur.test.ts`, `src/lib/versand.test.ts`, `src/lib/fotos.test.ts` (Löschfrist, Listen-Text, CRC des ZIP), `src/data/backup.test.ts`.
+- **Browser (`e2e/`):** `design.mjs` prüft die Designentscheide, `feedback.mjs` die Punkte aus dem Feedback (inkl. ZIP-Inhalt, Rückfrage nach der Löschfrist, Migration alter Fotos), `befunde.mjs` die Punkte aus Abschnitt 11 (Polier, Senden in Teilen wie auf Android, Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz), `pruefbericht.mjs` die Punkte aus Abschnitt 13; `run1`–`run6`, `shots` decken Editor, Unterschriften, PDF/Versand/Offline, Bausteine und Handy ab. Anleitung in `e2e/README.md`.
 - Vor jedem Push: `npm run lint && npm test && npm run build`, dann die Browser-Tests gegen `vite preview`.
 
 ## 9. Nächste Schritte
 
-1. Schritt 7: Hosting (Cloudflare Pages oder Netlify; Build `npm run build`, Ausgabe `dist/`, `base: './'`), danach Test auf dem Samsung-Tablet: PWA installieren, offline (Flugmodus), Stift (Druck, Handballen; **Skizze: senkrechte Striche zeichnen** – siehe Abschnitt 11), Teilen-Menü an die Mail-App (kommt der Betreff an?), Kamera und Fotos (bleibt das Foto, wenn Android die App im Hintergrund beendet? Senden mit 5, 9 und 12 Fotos, Grösse), Cursor in den Textfeldern, Datums-/Zeitformat de-CH, Sonnenlicht-Modus draussen, Sicherung exportieren/importieren.
+1. Nachtest im Android-Emulator (Fotos teilen, Drehsperre, zweites Fenster), danach Test auf dem Samsung-Tablet: PWA installieren, offline (Flugmodus), Stift (Druck, Handballen; **Skizze: senkrechte Striche zeichnen** – siehe Abschnitt 11), Teilen-Menü an die Mail-App (kommt der Betreff an?), Kamera und Fotos (bleibt das Foto, wenn Android die App im Hintergrund beendet? Senden mit 5, 9 und 12 Fotos, Grösse), Cursor in den Textfeldern, Datums-/Zeitformat de-CH, Sonnenlicht-Modus draussen, Sicherung exportieren/importieren.
 
 ## 10. Feedback aus dem ersten Test (Feedback.docx) – Umsetzung
 
@@ -188,7 +193,7 @@ Offen bzw. bewusst so gelöst: Leerschläge im Dateinamen bleiben echte Leerschl
 
 ## 11. Testbericht und Bewertung vom 10.12.2026 – Umsetzung
 
-Grundlage: die Projekt-Dokumente «Testbericht 2026-12-10» (Fehler) und «Bewertung Arbeitsablauf und Design 2026-12-10» (Bedienung). Alle Punkte sind umgesetzt; `e2e/befunde.mjs` prüft sie. Diese Entscheide sind neuer als die Abschnitte 5 und 10 und gehen dort vor, wo sie widersprechen.
+Grundlage: die Projekt-Dokumente «Testbericht 2026-12-10» (Fehler) und «Bewertung Arbeitsablauf und Design 2026-12-10» (Bedienung). Alle Punkte sind umgesetzt; `e2e/befunde.mjs` prüft sie. Diese Entscheide sind neuer als die Abschnitte 5 und 10 und gehen dort vor, wo sie widersprechen (noch neuer: Abschnitt 13).
 
 | Punkt | Umsetzung |
 |---|---|
@@ -222,7 +227,7 @@ Nicht in dieser Umgebung prüfbar, am Tablet zu bestätigen:
 
 ## 12. Verteilen, Dateigrenze und Design-Durchsicht vom 16.12.2026 – Umsetzung
 
-**Hosting:** `.github/workflows/pages.yml` baut bei jedem Push auf `main` (lint, test, build) und veröffentlicht `dist/` auf GitHub Pages. Einmalig einschalten: Settings → Pages → Source: «GitHub Actions». Am Build war nichts zu ändern: `base: './'`, Manifest mit `start_url`/`scope` `./` und Hash-Routing laufen in jedem Unterordner (geprüft unter `/bewehrungskontrolle/`, auch offline). Die Daten gehören zur Adresse (Origin): wer von NAS auf Pages wechselt, nimmt sie mit Sicherung exportieren/importieren mit.
+**Hosting:** `.github/workflows/pages.yml` baut bei jedem Push auf `main` (lint, test, build) und veröffentlicht `dist/` auf GitHub Pages. Eingeschaltet seit 16.12.2026 (Settings → Pages → Source: «GitHub Actions»). Am Build war nichts zu ändern: `base: './'`, Manifest mit `start_url`/`scope` `./` und Hash-Routing laufen in jedem Unterordner (geprüft unter `/bewehrungskontrolle/`, auch offline). Die Daten gehören zur Adresse (Origin): wer von NAS auf Pages wechselt, nimmt sie mit Sicherung exportieren/importieren mit.
 
 **Dateien** (`src/data/backup.ts`, alle mit `app: 'baukontrolle'`; die Datei sagt über `typ`, was sie ist, jeder Import-Knopf nimmt jede):
 
@@ -253,3 +258,34 @@ Entschieden und umgesetzt (16.12.2026, `design/Designentscheidungen.md` nachgef�
 Hinweise zur Dateigrenze sprechen von «Grenze des Browsers» statt «Android»: die Grenze kommt von Chrome (Android und PC). Safari auf iOS hat sie laut Chromium-Fehlerbericht 408128761 nicht; iOS ist ungetestet.
 
 Tests: `src/data/backup.test.ts`, `e2e/setup.mjs`.
+
+## 13. Prüfbericht vom 22.12.2026 – Umsetzung
+
+Grundlage: Durchsicht des Codes und Test im Android-Emulator (Tablet und Smartphone). Diese Entscheide sind neuer als die Abschnitte 5, 10, 11 und 12 und gehen dort vor, wo sie widersprechen. `e2e/pruefbericht.mjs` prüft sie.
+
+| # | Befund | Umsetzung |
+|---|---|---|
+| 1 | Änderungen am Projekt veränderten abgeschlossene Protokolle | Projekt- und Firmenangaben werden mit der Unterschrift des Poliers (spätestens beim Abschliessen) festgehalten (`abschluss.projekt`, `projektFuer`). Ältere Protokolle erhalten beim ersten Start den heutigen Stand (`nachfuehren`) |
+| 2 | Beispieltext als Haftungshinweis im Protokoll | Standard leer, der alte Beispieltext wird geleert; ohne Text fehlt der Abschnitt. «Einrichten» erinnert daran |
+| 3, 22 | «i.O.» trotz Anmerkungen, «vollständig» ohne Massnahme | `widerspruch()`: Hinweis im Block und im Dialog vor der Unterschrift; «teilweise», bis eine Massnahme gewählt ist |
+| 4 | Gleiche Protokollnummer auf Tablet und Handy | freiwilliges Kürzel pro Gerät (Einstellungen → Profil): `P1002-BK-MS-001`. Leer = Format wie bisher |
+| 5 | Gespeicherte Unterschrift unter fremdem Namen | nur, wenn «Kontrolliert durch» der eigene Name ist (`eigeneKontrolle`) |
+| 6 | Scrollen verstellte die Temperatur | `TempGriff`: nur Tippen oder waagrechtes Ziehen |
+| 7 | «Gesendet» auch ohne Versand, Fotos danach gelöscht | Das Teilen-Menü meldet nur die Übergabe: «An eine App übergeben …» mit «Doch nicht abgeschickt?». Fotos werden **nie mehr von selbst gelöscht**; nach der Frist fragt die Startseite («Alte Fotos») |
+| 8 | Ersetzte Fassung mit «ENTWURF» | «ERSETZT DURCH REV. n» (`kennzeichen`) |
+| 9 | Massnahme vorausgewählt | nie; sie wird immer bewusst gewählt |
+| 10 | Revision mit gleichem Dateinamen | `…_Rev1.pdf` |
+| 11, 21 | Keine Erinnerung an die Sicherung, gleiche Dateinamen | Hinweis auf der Startseite nach 14 Tagen; Dateiname mit Uhrzeit; Meldung nennt den Ordner «Downloads» |
+| 12 | Ende vor Beginn | Warnung, «Trotzdem abschliessen» bleibt möglich |
+| 13 | Projektnummer liess sich leeren | Pflichtfelder springen auf den alten Wert zurück (`Eingabe pflicht`) |
+| 14 | «Firma» als Platzhalter im Protokoll | entfällt |
+| 15 | Entwicklungswerkzeuge mit bekannten Lücken | aktualisiert (Vitest 5, vite-plugin-pwa 2). Es bleiben 4 mittlere Meldungen zu `glob`/`minimatch` in `workbox-build`, für die es noch keine passende Version gibt; betroffen ist nur der Build, nicht die App |
+| 16 | Notizen veraltet | diese Datei, `CLAUDE.md`, `e2e/README.md` |
+| 17 | Fotos teilen schlug auf Android fehl | immer einzeln, ZIP nur beim Herunterladen |
+| 18 | Speichern konnte hängen | verdecktes Fenster ruht (`Fenster.tsx`, `ui/fenster.ts`); dauert das Speichern über 5 s, erscheint ein Hinweis (`ui/status.ts`). Die Ursache im Emulator liess sich nicht nachstellen, nur der Mechanismus (Abschnitt 7) |
+| 19 | Zurück-Taste bei offenem Dialog verliess den Screen | jeder Dialog (`ui/Dialog.tsx`) und «Inhalt» haben einen Verlaufseintrag (`useZurueckTaste`); mit Eingaben fragt der Dialog nach. Neue Dialoge immer mit `Dialog` bauen |
+| 20 | Skizze am Handy nicht möglich | Knopf «Finger» (am Handy von Anfang an ein, ein Stift schaltet ihn aus) |
+| 23, 24 | Menü ⋯ unter der Tab-Leiste, Titel abgeschnitten | `insBild`; Titel «Durchsicht» |
+| 25 | App drehte trotz Drehsperre | `orientation` aus dem Manifest entfernt; wirkt auf installierten Apps erst, wenn Android das Manifest neu geladen hat |
+
+Am Gerät noch zu bestätigen: 17 (Fotos teilen), 18 und 25.

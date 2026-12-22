@@ -7,8 +7,9 @@ Sie sind bewusst einfache Skripte (kein Test-Runner) und brechen beim ersten Feh
 npm run build
 npx vite preview --port 4173 --strictPort &   # App unter http://localhost:4173/
 node e2e/design.mjs        # Designentscheide (wichtigster Lauf)
-node e2e/feedback.mjs      # Punkte aus dem Feedback: Navigation, Dateiname, Blatt, Anmerkungen, Cursor, Später senden, Fotos/ZIP/Löschfrist
+node e2e/feedback.mjs      # Punkte aus dem Feedback: Navigation, Dateiname, Blatt, Anmerkungen, Cursor, Später senden, Fotos einzeln bzw. ZIP, Rückfrage nach der Löschfrist
 node e2e/befunde.mjs       # Testbericht 10.12.2026: Polier, Senden in Teilen (wie Android), Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz
+node e2e/pruefbericht.mjs  # Prüfbericht 22.12.2026: Zurück-Taste, Temperatur, Skizze mit Finger, Beurteilung, festgehaltene Angaben, Revision, Kürzel, Sicherung, zweites Fenster
 node e2e/setup.mjs         # Verteilen: Setup-Datei, Projekt-Datei mit Logo, Logo im Protokoll, Hinweis zur Grenze von 10 Dateien
 node e2e/run1.mjs          # Editor, Speichern, Sprungliste, Farbmodi
 node e2e/run2.mjs          # Polier folgt Objekt, Ausblenden/Einblenden, Titel
@@ -22,4 +23,5 @@ node e2e/shots.mjs         # Screenshots aller Screens am Handy, prüft seitlich
 - Screenshots landen in `e2e/out/` (nicht im Repo).
 - Testdaten: `seed.json` (1 Projekt mit Plannummer und Kürzel), `seed2.json` (Beispielprojekte aus den Designentscheidungen). `seed3.json` (Objekt ohne Polier, mit Mail-Adresse) und `seed4.json` (zweites Projekt mit gleichem Sortierwert) gehören zu `befunde.mjs`. Sie werden über «Sicherung importieren» geladen.
 - Playwright: lokal installiert (`npm i -D playwright`) oder global (Claude-Code-Umgebung). Eigener Browser: `CHROMIUM=/pfad/zu/chromium`. Andere Adresse: `BASE=http://…/`.
-- `navigator.share` gibt es im Test-Chromium nicht; die Läufe ersetzen es durch einen Stub, der die geteilten Dateien mitschreibt.
+- `navigator.share` gibt es im Test-Chromium nicht; die Läufe ersetzen es durch einen Stub, der die geteilten Dateien mitschreibt. Der Stub muss sich wie Chrome auf Android verhalten: `canShare` erlaubt dort ein ZIP, `share` lehnt es ab.
+- Die Läufe sind voneinander unabhängig und können gleichzeitig laufen, z.B. 3 aufs Mal: `ls e2e/*.mjs | grep -v pw.mjs | xargs -P3 -n1 node`.
