@@ -23,8 +23,10 @@ import {
 } from '../data/editor';
 import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
-import { navigate } from '../ui/route';
-import { setSpeicherStand } from '../ui/status';
+import { Dialog } from '../ui/Dialog';
+import { navigate, useZurueckTaste } from '../ui/route';
+import { insBild } from '../ui/insBild';
+import { LANGSAM, langsamMelden, setSpeicherStand } from '../ui/status';
 import { BemBlock, CheckBlock, ErgBlock, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
 import { FotosBereich } from './kontrolle/Fotos';
 
@@ -36,15 +38,15 @@ import { FotosBereich } from './kontrolle/Fotos';
 
 /**
  * Lokale Kopie der Kontrolle, die verzögert gespeichert wird.
- * «onVisaWeg» meldet, wenn eine Änderung die eigene Unterschrift entfernt hat.
+ * «onVisaWeg» meldet, wenn eine Änderung die eigene Unterschrift entfernt hat, «onLangsam», wenn das Speichern hängt.
  */
-function useAutosave(initial: Kontrolle, onVisaWeg: () => void, onFehler: () => void): [Kontrolle, Upd, () => Promise<unknown>] {
+function useAutosave(initial: Kontrolle, onVisaWeg: () => void, onFehler: () => void, onLangsam: () => void): [Kontrolle, Upd, () => Promise<unknown>] {
   const [k, setK] = useState(initial);
   const current = useRef(initial);
   const pending = useRef<Kontrolle | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const melden = useRef({ onVisaWeg, onFehler });
-  melden.current = { onVisaWeg, onFehler };
+  const melden = useRef({ onVisaWeg, onFehler, onLangsam });
+  melden.current = { onVisaWeg, onFehler, onLangsam };
 
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
@@ -52,7 +54,7 @@ function useAutosave(initial: Kontrolle, onVisaWeg: () => void, onFehler: () => 
     if (!p) return;
     pending.current = null;
     try {
-      await db.kontrollen.put(p);
+      await langsamMelden(db.kontrollen.put(p), () => melden.current.onLangsam());
       if (!pending.current) setSpeicherStand('ok');
     } catch {
       // Nicht gespeichert (z.B. Speicher voll): Stand behalten, oben anzeigen und beim nächsten Speichern erneut versuchen
@@ -70,7 +72,7 @@ function useAutosave(initial: Kontrolle, onVisaWeg: () => void, onFehler: () => 
       let next: Kontrolle = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch), updatedAt: Date.now() };
       // Die eigene Unterschrift (oder der Vermerk «nicht anwesend») gilt nur für den unterschriebenen Stand: eine Änderung entfernt sie
       if (unterschrieben(cur)) {
-        next = { ...next, ing: undefined, unt: undefined };
+        next = { ...next, ing: undefined, unt: undefined, abschluss: undefined };
         melden.current.onVisaWeg();
       }
       next = mitVorschlag(cur, next);
@@ -115,6 +117,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
     kontrolle,
     () => toast('Unterschrift entfernt – nach dem Ändern neu unterschreiben'),
     () => toast('Speichern fehlgeschlagen. Speicher voll? Einstellungen → Speicher (Fotos)'),
+    () => toast(LANGSAM),
   );
   // Gesperrt ist der Entwurf erst, wenn der Polier unterschrieben hat
   const signiert = polierUnterschrieben(k);
@@ -122,6 +125,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const [navOpen, setNavOpen] = useState(false);
   // Projektdaten und Kontrollbemerkungen sind standardmässig zugeklappt
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim(), bem: true }));
+  useZurueckTaste(navOpen, () => setNavOpen(false));
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
@@ -329,7 +333,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                       )}
                     </div>
                     {menuFor === b.id && (
-                      <div className="block-menu">
+                      <div className="block-menu" ref={insBild}>
                         <button className="btn btn-secondary btn-48" onClick={() => hide(b)}>
                           Ausblenden
                         </button>
@@ -402,44 +406,42 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
       </div>
 
       {closeAsk && (
-        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setCloseAsk(false)}>
-          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="close-title" style={{ width: 'min(560px, 100%)', gap: 18 }}>
-            <div className="dialog-title" id="close-title">
-              Noch nicht alles ausgefüllt
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--warn-ink)' }}>{offen.length === 1 ? '1 Punkt ist noch offen:' : offen.length + ' Punkte sind noch offen:'}</span>
-              <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--color-divider)' }}>
-                {offen.map((x) => (
-                  <div key={x.text} className="issue-row">
-                    <span style={{ fontSize: 16 }}>{x.text}</span>
-                    <button
-                      className="btn btn-ghost"
-                      style={{ height: 44, fontSize: 15 }}
-                      onClick={() => {
-                        setCloseAsk(false);
-                        jumpTo(x.block);
-                      }}
-                    >
-                      Springen ›
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Als Nächstes geht ihr das Protokoll gemeinsam durch und unterschreibt. Abgeschlossen ist es erst danach.
-            </p>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-                Trotzdem zur Unterschrift
-              </button>
-              <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
-                Weiter bearbeiten
-              </button>
+        <Dialog titelId="close-title" onClose={() => setCloseAsk(false)} style={{ width: 'min(560px, 100%)', gap: 18 }}>
+          <div className="dialog-title" id="close-title">
+            Noch nicht alles ausgefüllt
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--warn-ink)' }}>{offen.length === 1 ? '1 Punkt ist noch offen:' : offen.length + ' Punkte sind noch offen:'}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--color-divider)' }}>
+              {offen.map((x) => (
+                <div key={x.text} className="issue-row">
+                  <span style={{ fontSize: 16 }}>{x.text}</span>
+                  <button
+                    className="btn btn-ghost"
+                    style={{ height: 44, fontSize: 15 }}
+                    onClick={() => {
+                      setCloseAsk(false);
+                      jumpTo(x.block);
+                    }}
+                  >
+                    Springen ›
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+          <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            Als Nächstes geht ihr das Protokoll gemeinsam durch und unterschreibt. Abgeschlossen ist es erst danach.
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              Trotzdem zur Unterschrift
+            </button>
+            <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
+              Weiter bearbeiten
+            </button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

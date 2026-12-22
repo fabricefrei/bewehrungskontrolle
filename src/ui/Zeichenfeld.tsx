@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Zeichnung } from '../data/model';
+import { useHandy } from './handy';
 import { FARBEN, PLATZ, zeichneAlles, zeichneStrich } from '../lib/zeichnung';
 
 // Zeichenfläche für Skizzen. Vorlage: Bemerkungsfeld (Zeichenmodus) im Prototyp.
-// Mit dem Stift (oder der Maus) zeichnen; der Finger scrollt die Seite.
+// Mit dem Stift (oder der Maus) zeichnen; der Finger scrollt die Seite. Ohne Stift: «Finger» einschalten (am Handy von Anfang an ein).
+// Sobald ein Stift zeichnet, gilt der Finger wieder nur zum Scrollen (sonst zeichnet der Handballen mit).
 
 type Strich = Zeichnung['striche'][number];
 
@@ -11,6 +13,11 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
   const canvas = useRef<HTMLCanvasElement>(null);
   const z = useRef<Zeichnung>(value ?? { hoehe, striche: [] });
   const [tool, setTool] = useState({ farbe: FARBEN[0][0], breite: 2, radierer: false });
+  const handy = useHandy();
+  const [fingerWahl, setFinger] = useState<boolean | null>(null);
+  const finger = fingerWahl ?? handy;
+  const fingerRef = useRef(finger);
+  fingerRef.current = finger;
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const onChangeRef = useRef(onChange);
@@ -46,7 +53,8 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
       return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width, e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5];
     };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || cur) return; // Finger scrollt
+      if (cur || (e.pointerType === 'touch' && !fingerRef.current)) return; // Finger scrollt
+      if (e.pointerType === 'pen' && fingerRef.current) setFinger(false);
       e.preventDefault();
       try {
         c.setPointerCapture(e.pointerId);
@@ -100,7 +108,7 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
 
   const leer = !z.current.striche.length;
   return (
-    <div className="zeichenfeld">
+    <div className={'zeichenfeld' + (finger ? ' finger' : '')}>
       <div className="zf-tools">
         {FARBEN.map(([c, label]) => (
           <button key={c} aria-label={label} aria-pressed={!tool.radierer && tool.farbe === c} className="zf-tool" onClick={() => setTool({ ...tool, farbe: c, radierer: false })}>
@@ -116,6 +124,9 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
         </button>
         <button aria-pressed={tool.radierer} className="zf-tool zf-text" onClick={() => setTool({ ...tool, radierer: !tool.radierer })}>
           Radierer
+        </button>
+        <button aria-label="Mit Finger zeichnen" aria-pressed={finger} title="Mit dem Finger zeichnen statt scrollen" className="zf-tool zf-text" onClick={() => setFinger(!finger)}>
+          Finger
         </button>
         <button
           className="zf-tool zf-text"
@@ -140,7 +151,7 @@ export function Zeichenfeld({ value, hoehe, onChange }: { value?: Zeichnung; hoe
       </div>
       <div className="zf-flaeche" style={{ aspectRatio: `1 / ${z.current.hoehe}` }}>
         <canvas ref={canvas} aria-label="Zeichenfläche" />
-        {leer && <span className="zf-hint">Mit dem Stift zeichnen · Finger scrollt</span>}
+        {leer && <span className="zf-hint">{finger ? 'Mit Finger oder Stift zeichnen · daneben wischen scrollt' : 'Mit dem Stift zeichnen · Finger scrollt'}</span>}
       </div>
     </div>
   );

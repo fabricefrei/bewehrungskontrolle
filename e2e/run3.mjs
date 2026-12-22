@@ -28,7 +28,7 @@ await page.locator('[data-block="erg"]').getByRole('radio', { name: /i\.O\./ }).
 // Alles ausgefüllt: ohne Dialog direkt zur Durchsicht
 await zurUnterschrift(page);
 expect((await page.getByRole('dialog').count()) === 0, 'Dialog trotz vollständigem Protokoll');
-await page.getByText('Durchsicht und Unterschrift').waitFor();
+await page.getByText('Durchsicht').waitFor();
 await page.getByLabel('Unterschriften 0 von 2').waitFor({ timeout: 3000 });
 expect((await page.getByRole('button', { name: 'Abschliessen' }).count()) === 0 && (await page.locator('.ed-foot').getByRole('button', { name: 'Ich unterschreibe' }).count()) === 1, 'Fussleiste: nächster Schritt ist nicht die eigene Unterschrift');
 expect(await page.getByText('ENTWURF').isVisible(), 'ENTWURF fehlt');
@@ -64,7 +64,7 @@ for (let i = 0; i < 25; i++) await page.mouse.move(box.x + 100 + i * 15, box.y +
 await page.mouse.up();
 expect((await page.getByRole('checkbox', { name: /hinterlegte Unterschrift speichern/ }).getAttribute('aria-checked')) === 'true', 'Checkbox nicht vorausgewählt');
 await page.getByRole('button', { name: 'Bestätigen' }).click();
-await page.getByText('Durchsicht und Unterschrift').waitFor();
+await page.getByText('Durchsicht').waitFor();
 await page.getByAltText('Unterschrift Kontrolle durch').waitFor();
 await page.getByLabel('Unterschriften 1 von 2').waitFor({ timeout: 3000 });
 const dims = await page.getByAltText('Unterschrift Kontrolle durch').evaluate((i) => [i.naturalWidth, i.naturalHeight]);

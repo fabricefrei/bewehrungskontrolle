@@ -1,6 +1,7 @@
 // Fotos zur Kontrolle. Sie sind nicht Teil des Protokolls: kein Bild und kein Verweis im PDF.
-// Beim Abschliessen werden sie wahlweise mitgeteilt oder gespeichert (einzeln benannt, als ZIP gebündelt).
-// Einmal geteilte oder gespeicherte Fotos gelten als «gesichert» und werden nach einer Frist automatisch gelöscht.
+// Beim Abschliessen werden sie wahlweise mitgeteilt (einzeln) oder am PC heruntergeladen (als ZIP).
+// Einmal übergebene Fotos gelten als «gesichert». Nach einer Frist schlägt die Startseite vor, sie zu löschen; gelöscht wird erst nach einem Tipp,
+// weil die App nicht weiss, ob die Mail wirklich abging.
 
 import { db, fotoGruppe, uid } from '../data/db';
 import { dateiStamm } from '../data/editor';
@@ -51,7 +52,7 @@ export async function alsGesichertMarkieren(fotos: FotoDatei[]) {
   await db.fotos.bulkUpdate(fotos.filter((f) => !f.gesichertAt).map((f) => ({ key: f.id, changes: { gesichertAt: now } })));
 }
 
-/** Löschdatum eines gesicherten Fotos; undefined = wird nicht automatisch gelöscht */
+/** Ab wann das Löschen eines gesicherten Fotos vorgeschlagen wird; undefined = nie */
 export function loeschDatum(f: Pick<FotoDatei, 'gesichertAt'>, frist: number, behalten: boolean): number | undefined {
   if (!f.gesichertAt || behalten || frist <= 0) return undefined;
   return f.gesichertAt + frist * TAG;
@@ -62,16 +63,16 @@ const kurzDatum = (t: number) => {
   return d.getDate() + '.' + (d.getMonth() + 1) + '.';
 };
 
-/** Stand der Fotos einer Kontrolle für Listen, z.B. «12 Fotos · werden am 15.11. gelöscht». «Gesendet» heisst: einmal geteilt oder gespeichert (gesichertAt). */
+/** Stand der Fotos einer Kontrolle für Listen, z.B. «12 Fotos · übergeben, löschen ab 15.11.». «Übergeben» heisst: einmal geteilt oder gespeichert (gesichertAt). */
 export function fotoStand(fotos: Pick<FotoDatei, 'gesichertAt'>[], frist: number, behalten: boolean): string {
   if (!fotos.length) return '';
   const anzahl = fotos.length === 1 ? '1 Foto' : fotos.length + ' Fotos';
   const offen = fotos.filter((f) => !f.gesichertAt).length;
   if (offen) return anzahl + ' · ' + (offen === fotos.length ? 'noch nicht gesendet' : offen + ' noch nicht gesendet');
-  if (behalten) return anzahl + ' · gesendet, werden nicht gelöscht';
+  if (behalten) return anzahl + ' · übergeben, bleiben gespeichert';
   const daten = fotos.map((f) => loeschDatum(f, frist, false)).filter((x): x is number => x != null);
-  if (!daten.length) return anzahl + ' · gesendet';
-  return anzahl + ' · ' + (fotos.length === 1 ? 'wird' : 'werden') + ' am ' + kurzDatum(Math.min(...daten)) + ' gelöscht';
+  if (!daten.length) return anzahl + ' · übergeben';
+  return anzahl + ' · übergeben, löschen ab ' + kurzDatum(Math.min(...daten));
 }
 
 /** «Fotos nicht löschen» für alle Fassungen einer Kontrolle (Revisionen teilen sich die Fotos) */
@@ -85,24 +86,24 @@ async function behalteneGruppen(): Promise<Set<string>> {
   return new Set((await db.kontrollen.filter((k) => !!k.fotosBehalten).toArray()).map(fotoGruppe));
 }
 
-/**
- * Beim App-Start: Fotos ohne Kontrolle und gesicherte Fotos nach Ablauf der Frist löschen.
- * Nicht gesicherte Fotos werden nie automatisch gelöscht. Liefert, wie viele in den nächsten 3 Tagen gelöscht werden.
- */
-export async function fotosAufraeumen(s: Pick<Settings, 'fotoFrist'>, jetzt = Date.now()): Promise<{ geloescht: number; bald: number }> {
+/** Fotos, deren Frist abgelaufen ist, nach Gruppe: die Startseite fragt, ob sie gelöscht werden sollen. Nicht übergebene Fotos sind nie dabei. */
+export async function abgelaufeneFotos(s: Pick<Settings, 'fotoFrist'>, jetzt = Date.now()): Promise<Map<string, string[]>> {
   const frist = fotoFrist(s);
-  const gruppen = new Set((await db.kontrollen.toArray()).map(fotoGruppe));
   const behalten = await behalteneGruppen();
-  const alle = await db.fotos.toArray();
-  const weg: string[] = [];
-  let bald = 0;
-  for (const f of alle) {
+  const out = new Map<string, string[]>();
+  for (const f of await db.fotos.toArray()) {
     const d = loeschDatum(f, frist, behalten.has(f.gruppe));
-    if (!gruppen.has(f.gruppe) || (d != null && d <= jetzt)) weg.push(f.id);
-    else if (d != null && d <= jetzt + 3 * TAG) bald++;
+    if (d != null && d <= jetzt) out.set(f.gruppe, [...(out.get(f.gruppe) ?? []), f.id]);
   }
+  return out;
+}
+
+/** Beim App-Start: Fotos ohne Kontrolle (gelöschter Entwurf oder gelöschtes Projekt) entfernen. Alle anderen löscht nur die Person selbst. */
+export async function fotosAufraeumen(): Promise<number> {
+  const gruppen = new Set((await db.kontrollen.toArray()).map(fotoGruppe));
+  const weg = (await db.fotos.toArray()).filter((f) => !gruppen.has(f.gruppe)).map((f) => f.id);
   if (weg.length) await db.fotos.bulkDelete(weg);
-  return { geloescht: weg.length, bald };
+  return weg.length;
 }
 
 export function mb(bytes: number): string {

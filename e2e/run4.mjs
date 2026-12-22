@@ -48,6 +48,7 @@ await page.getByRole('button', { name: 'Alles i.O.' }).count();
 for (const id of ['u1', 'u2', 'u4', 's1', 'e1', 'h1', 'a1', 'd1']) await page.locator(`[data-punkt="${id}"]`).getByRole('button', { name: 'Kontrolliert' }).click();
 const erg = page.locator('[data-block="erg"]');
 await erg.getByRole('radio', { name: /mit Mängeln/ }).click();
+await erg.getByRole('radio', { name: /Unternehmer garantiert/ }).click();
 await page.getByRole('button', { name: 'Vorschau' }).click();
 await page.locator('.pdf-pages[data-seiten="1"]').waitFor({ timeout: 15000 });
 await page.screenshot({ path: out + '/30-pdf-entwurf.png' });
@@ -68,13 +69,13 @@ await page.screenshot({ path: out + '/31-abgeschlossen.png' });
 step('Abgeschlossen: Versandbereich sichtbar');
 
 await page.getByRole('button', { name: /^Senden/ }).click();
-await page.getByText(/Gesendet \d/).waitFor();
+await page.getByText(/An eine App übergeben \d/).waitFor();
 sh = await page.evaluate(() => window.__shares[1]);
 expect(sh.files[0].name.match(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/) && sh.files[0].type === 'application/pdf', 'Datei: ' + JSON.stringify(sh.files));
 expect(sh.title.startsWith('Baukontrolle Lindenareal 3 – Haus 8 Decke 1.OG – '), 'Betreff: ' + sh.title);
 expect(sh.text.includes('Fotonachweis') === false && sh.text.includes('Unternehmer garantiert Behebung') && !sh.text.includes('Pendenz'), 'Text: ' + sh.text);
 await page.screenshot({ path: out + '/32-gesendet.png' });
-step('Senden: PDF ' + sh.files[0].name + ', Betreff «' + sh.title + '», Status «Gesendet»');
+step('Senden: PDF ' + sh.files[0].name + ', Betreff «' + sh.title + '», Vermerk «übergeben»');
 
 const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF ansehen' }).click().then(() => page.locator('.pdf-pages[data-seiten]').filter({ hasNot: page.locator('[data-seiten=""]') }).first().waitFor()).then(() => page.getByRole('button', { name: 'PDF speichern' }).click())]);
 const path = await dl.path();

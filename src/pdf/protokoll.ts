@@ -3,11 +3,11 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { MASSNAHMEN, VERTEILER, WETTER } from '../data/catalog';
-import { bemerkungsTeile, betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, nachgetragen, untUnterzeichner } from '../data/editor';
+import { bemerkungsTeile, betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, kennzeichen, nachgetragen, untUnterzeichner } from '../data/editor';
 import type { Kontrolle, Projekt } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 
-/** Firmenangaben, die ins PDF kommen. Beim Abschliessen eingefroren (Kontrolle.abschluss). */
+/** Firmenangaben, die ins PDF kommen. Ab der Unterschrift des Poliers eingefroren (Kontrolle.abschluss). */
 export interface PdfFirma {
   firma: string;
   adresse: string;
@@ -240,12 +240,12 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   await L.init();
   const W = L.w;
   const half = W / 2;
-  const entwurf = k.status !== 'abgeschlossen';
+  const marke = kennzeichen(k);
 
   // Kopf: Logo oder Firmenname, rechts Adresse
   let kopfH = 22;
   if (f.logo) kopfH = Math.max(22, await bildEinpassen(L, f.logo, M.l, L.y, 180, 40));
-  else L.text(f.firma || 'Firma', M.l, L.y - 16, { bold: true, size: 17 });
+  else if (f.firma) L.text(f.firma, M.l, L.y - 16, { bold: true, size: 17 });
   const adr = L.runs([{ text: [f.firma, f.adresse].filter(Boolean).join('\n'), color: GREY }], 260, 7.5);
   adr.forEach((line, i) => {
     const t = line.map((r) => r.text).join('');
@@ -257,10 +257,10 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   L.text('Formular Baukontrolle Bauingenieur', M.l, L.y - 14, { bold: true, size: 14 });
   const bkW = L.bold.widthOfTextAtSize(pdfText(k.bk), 11);
   L.text(k.bk, A4[0] - M.r - bkW, L.y - 13, { bold: true, size: 11 });
-  if (entwurf) {
-    const ew = L.bold.widthOfTextAtSize('ENTWURF', 7.5) + 8;
+  if (marke) {
+    const ew = L.bold.widthOfTextAtSize(marke, 7.5) + 8;
     L.rect(A4[0] - M.r - bkW - ew - 8, L.y - 14, ew, 12);
-    L.text('ENTWURF', A4[0] - M.r - bkW - ew - 4, L.y - 10.5, { bold: true, size: 7.5 });
+    L.text(marke, A4[0] - M.r - bkW - ew - 4, L.y - 10.5, { bold: true, size: 7.5 });
   }
   L.y -= 20;
   L.page.drawLine({ start: { x: M.l, y: L.y }, end: { x: A4[0] - M.r, y: L.y }, thickness: 1.5, color: INK });

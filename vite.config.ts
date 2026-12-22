@@ -18,7 +18,7 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
-        orientation: 'any',
+        // Keine «orientation»: die App folgt damit der Drehsperre des Geräts
         background_color: '#14151f',
         theme_color: '#14151f',
         icons: [

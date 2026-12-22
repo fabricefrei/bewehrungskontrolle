@@ -1,4 +1,6 @@
-import { db, DEFAULT_SETTINGS, fotosAusBausteinen } from './db';
+import { db, DEFAULT_SETTINGS, fotosAusBausteinen, nachfuehren } from './db';
+import { HINWEIS_BEISPIEL } from './catalog';
+import { clock, todayIso } from '../lib/format';
 import type { FotoDatei } from './model';
 import type { Kontrolle, Projekt, Settings } from './model';
 
@@ -33,7 +35,8 @@ export interface SetupFile {
   mailGrenzeMb?: number;
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
+/** Datum und Uhrzeit für den Dateinamen, z.B. 2026-12-22-153012: so fragt der Browser bei einer zweiten Sicherung am gleichen Tag nicht nach */
+const stamp = (d = new Date()) => todayIso() + '-' + clock(d).replace(':', '') + String(d.getSeconds()).padStart(2, '0');
 const jsonDatei = (data: unknown, name: string) => new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
 
 export async function exportAll(): Promise<File> {
@@ -95,7 +98,7 @@ export function pruefeSetup(raw: Record<string, unknown>): SetupFile {
     exportedAt: text(raw.exportedAt, 40),
     firma: text(raw.firma, 200),
     adresse: text(raw.adresse, 500),
-    hinweis: text(raw.hinweis, 4000),
+    hinweis: raw.hinweis === HINWEIS_BEISPIEL ? '' : text(raw.hinweis, 4000),
     logo: pruefeLogo(raw.logo),
     maengel: pruefeMaengel(raw.maengel),
     mailGrenzeMb: grenze > 0 && grenze <= 1000 ? grenze : undefined,
@@ -163,6 +166,7 @@ function mitMaengeln(cur: Settings, neu: Record<string, string[]> | undefined): 
 
 /**
  * Importiert Projekte, Kontrollen und auf Wunsch die Einstellungen. Bestehende Einträge mit gleicher ID werden überschrieben.
+ * Das Kürzel für die Protokollnummer bleibt das dieses Geräts: sonst vergäben beide Geräte wieder gleiche Nummern.
  * Bei gleicher Projekt-ID bleibt die höhere «letzteBk» (keine Protokollnummer doppelt vergeben).
  */
 export async function importSicherung(v: Extract<ImportVorschau, { data: BackupFile }>, o: { einstellungen: boolean }): Promise<{ projekte: number; kontrollen: number }> {
@@ -182,11 +186,31 @@ export async function importSicherung(v: Extract<ImportVorschau, { data: BackupF
     }
     if (kontrollen.length) await db.kontrollen.bulkPut(kontrollen);
     if (fotos.length) await db.fotos.bulkPut(fotos);
-    if (data.settings && o.einstellungen) await db.settings.put(data.settings);
+    if (data.settings && o.einstellungen) {
+      const eigene = await db.settings.get('settings');
+      await db.settings.put({ ...data.settings, kuerzel: eigene?.kuerzel ?? '', lastBackup: eigene?.lastBackup ?? (Date.parse(data.exportedAt) || undefined), backupSpaeter: undefined });
+    }
     // Häufige Mängel aus einer Projekt-Datei ergänzen (auch auf einem frischen Gerät ohne gespeicherte Einstellungen)
     else if (data.maengel) await db.settings.put(mitMaengeln((await db.settings.get('settings')) ?? DEFAULT_SETTINGS, pruefeMaengel(data.maengel)));
   });
+  // Protokolle aus einer älteren Sicherung: Projekt- und Firmenangaben festhalten
+  await nachfuehren();
   return { projekte: data.projekte.length, kontrollen: data.kontrollen.length };
+}
+
+const TAG = 86_400_000;
+export const BACKUP_TAGE = 14;
+
+/**
+ * Tage seit der letzten Sicherung (ohne Sicherung: seit dem ältesten Protokoll), wenn eine fällig ist, sonst 0.
+ * Fällig: seither wurde ein Protokoll erstellt oder geändert, 14 Tage sind um und die Erinnerung ist nicht ausgeblendet.
+ */
+export function sicherungFaellig(s: Pick<Settings, 'lastBackup' | 'backupSpaeter'>, kontrollen: Pick<Kontrolle, 'createdAt' | 'updatedAt'>[], jetzt = Date.now()): number {
+  if (!kontrollen.length || (s.backupSpaeter ?? 0) > jetzt) return 0;
+  const seit = s.lastBackup ?? Math.min(...kontrollen.map((k) => k.createdAt));
+  if (!kontrollen.some((k) => k.updatedAt >= seit)) return 0;
+  const tage = Math.floor((jetzt - seit) / TAG);
+  return tage >= BACKUP_TAGE ? tage : 0;
 }
 
 /**

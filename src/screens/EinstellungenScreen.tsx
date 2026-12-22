@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { exportAll, exportSetup } from '../data/backup';
-import { db, fotoGruppe, requestPersistence, updateSettings } from '../data/db';
+import { exportSetup } from '../data/backup';
+import { bkAnfang, db, fotoGruppe, kuerzelSauber, requestPersistence, updateSettings } from '../data/db';
 import type { Kontrolle, Mode, Settings } from '../data/model';
 import { behaltenSetzen, fotoFrist, fotoStand, mailGrenze, mb } from '../lib/fotos';
 import { fmtTimestamp } from '../lib/format';
 import { shareOrDownload } from '../lib/share';
+import { sichern } from '../lib/sicherung';
 import { useToast } from '../ui/Toast';
 import { navigate } from '../ui/route';
 import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
@@ -36,16 +37,10 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
 
   const set = (k: keyof Settings) => (v: string) => updateSettings({ [k]: v });
 
-  const doExport = async () => {
-    const r = await shareOrDownload(await exportAll(), 'Sicherung Baukontrolle');
-    if (r === 'cancelled') return;
-    await updateSettings({ lastBackup: Date.now() });
-    toast('Sicherung exportiert');
-  };
   const [doImport, importDialog] = useImport();
   const setupExport = async () => {
     const r = await shareOrDownload(await exportSetup(), 'Setup Baukontrolle');
-    if (r !== 'cancelled') toast('Setup-Datei exportiert');
+    if (r !== 'cancelled') toast(r === 'downloaded' ? 'Setup-Datei wird heruntergeladen' : 'Setup-Datei exportiert');
   };
 
   return (
@@ -54,6 +49,16 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         {PROFIL.map(([k, label]) => (
           <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
         ))}
+        {/* Zwei Geräte mit demselben Projekt vergäben sonst beide z.B. P1002-BK-001 */}
+        <div className="field">
+          <label htmlFor="st-kuerzel" style={{ fontWeight: 500 }}>
+            Kürzel in der Protokollnummer
+          </label>
+          <Eingabe id="st-kuerzel" className="input big" style={{ maxWidth: 220 }} value={settings.kuerzel ?? ''} placeholder="z.B. MS" autoCapitalize="characters" sauber={kuerzelSauber} onWert={set('kuerzel')} />
+          <span className="muted" style={{ fontSize: 14 }}>
+            Neue Protokolle heissen z.B. {bkAnfang('P1002', settings.kuerzel)}001. Auf jedem Gerät ein anderes Kürzel wählen, z.B. MST am Tablet und MSH am Handy: so gibt es keine Nummer doppelt.
+          </span>
+        </div>
         <div className="field">
           <span className="field-label" style={{ fontWeight: 500 }}>
             Hinterlegte Unterschrift
@@ -122,7 +127,7 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
           <label htmlFor="st-hinweis" style={{ fontWeight: 500 }}>
             Haftungshinweis
           </label>
-          <Textbereich id="st-hinweis" className="input big" rows={5} value={settings.hinweis} onWert={set('hinweis')} />
+          <Textbereich id="st-hinweis" className="input big" rows={5} placeholder="Text eurer Firma. Ohne Eintrag steht im Protokoll kein Haftungshinweis." value={settings.hinweis} onWert={set('hinweis')} />
         </div>
       </Section>
 
@@ -161,10 +166,10 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
           Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren (gleiche Einträge werden dort nach Rückfrage ersetzt). Fotos sind nicht in der Sicherung: sie werden über «Abschliessen und senden» geteilt oder gespeichert.
-          {settings.lastBackup ? ' Letzte Sicherung: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
+          {settings.lastBackup ? ' Letzte Sicherung gestartet: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doExport}>
+          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={() => sichern(toast)}>
             Sicherung exportieren
           </button>
           <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doImport}>
@@ -304,12 +309,12 @@ function Speicher({ settings }: { settings: Settings }) {
   return (
     <>
       <p className="muted small" style={{ margin: 0 }}>
-        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Einmal gesendet (geteilt oder gespeichert) werden sie nach der Frist automatisch gelöscht. Noch nicht gesendete
-        Fotos werden nie automatisch gelöscht.
+        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Sind sie an eine App übergeben, fragt die Startseite nach
+        der Frist, ob du sie löschen willst. Ohne deine Zustimmung wird kein Foto gelöscht.
       </p>
       <div className="field">
         <label htmlFor="st-frist" style={{ fontWeight: 500 }}>
-          Gesendete Fotos löschen nach
+          Übergebene Fotos zum Löschen vorschlagen nach
         </label>
         <select id="st-frist" className="input big" value={frist} onChange={(e) => updateSettings({ fotoFrist: Number(e.target.value) })}>
           {FRISTEN.map(([n, t]) => (
@@ -376,17 +381,17 @@ function Speicher({ settings }: { settings: Settings }) {
       {gesichert.length > 0 &&
         (frage === 'alle' ? (
           <div className="del-frage">
-            <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>Alle {gesichert.length} gesendeten Fotos löschen?</span>
+            <span style={{ flex: 1, minWidth: 160, fontSize: 16, fontWeight: 500 }}>Alle {gesichert.length} übergebenen Fotos löschen?</span>
             <button className="btn btn-ghost" style={{ height: 48, fontSize: 15 }} onClick={() => setFrage(null)}>
               Abbrechen
             </button>
-            <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(gesichert.map((f) => f.id), 'Gesendete Fotos gelöscht')}>
+            <button className="btn btn-secondary btn-danger" style={{ height: 48, fontSize: 15 }} onClick={() => loeschen(gesichert.map((f) => f.id), 'Übergebene Fotos gelöscht')}>
               Löschen
             </button>
           </div>
         ) : (
           <button className="btn btn-secondary btn-danger" style={{ height: 52, alignSelf: 'flex-start', padding: '0 18px', fontSize: 16 }} onClick={() => setFrage('alle')}>
-            Alle gesendeten Fotos löschen
+            Alle übergebenen Fotos löschen
           </button>
         ))}
     </>

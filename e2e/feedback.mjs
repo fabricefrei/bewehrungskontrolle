@@ -8,17 +8,13 @@ mkdirSync(out + '/feedback', { recursive: true });
 const B = process.env.BASE || 'http://localhost:4173/';
 const browser = await chromium.launch({ ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
-// Teilen-Stub: schreibt die geteilten Dateien mit (ZIP mit Inhalt). window.__keinZip: Gerät teilt keine ZIP-Dateien (wie Chrome auf Android).
+// Teilen-Stub: schreibt die geteilten Dateien mit ; ein ZIP lehnt er erst beim Teilen ab (wie Chrome auf Android). window.__keinTeilen: kein Teilen-Menü (PC).
 await ctx.addInitScript(() => {
   window.__shares = [];
-  navigator.canShare = (d) => !!d?.files?.length && !(window.__keinZip && d.files.some((f) => f.name.endsWith('.zip')));
+  navigator.canShare = (d) => !!d?.files?.length && !window.__keinTeilen;
   navigator.share = async (d) => {
-    const files = [];
-    for (const f of d.files) {
-      const e = { name: f.name, type: f.type, size: f.size };
-      if (f.name.endsWith('.zip')) e.b64 = btoa(String.fromCharCode(...new Uint8Array(await f.arrayBuffer())));
-      files.push(e);
-    }
+    if (d.files.some((f) => f.name.endsWith('.zip'))) throw new DOMException('Permission denied', 'NotAllowedError');
+    const files = d.files.map((f) => ({ name: f.name, type: f.type, size: f.size }));
     window.__shares.push({ title: d.title, text: d.text, files });
   };
 });
@@ -236,22 +232,27 @@ await page.locator('header').getByRole('button', { name: 'Projekte' }).click();
 await page.waitForFunction(() => location.hash === '#/' || location.hash === '');
 step('1: «Zum Projekt» im Abschluss-Screen, dann «Projekte» → Projektliste');
 
-// 11: Senden mit Fotos: PDF + ZIP, Namen wie das Protokoll ohne Datum, durchnummeriert
+// 11: Ohne Teilen-Menü (PC): PDF und Fotos als ZIP herunterladen, Namen wie das Protokoll ohne Datum, durchnummeriert
+await page.evaluate(() => (window.__keinTeilen = true));
 await zs.getByText('Decke 1.OG').click();
+const stamm = 'Linden_Haus 8_Decke 1.OG';
+await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
+const [zipDl] = await Promise.all([page.waitForEvent('download', (d) => d.suggestedFilename().endsWith('.zip')), page.locator('.versand').getByRole('button', { name: /^Senden/ }).click()]);
+expect(zipDl.suggestedFilename() === stamm + '_Fotos.zip', 'ZIP heisst ' + zipDl.suggestedFilename());
+await zipDl.saveAs(out + '/feedback/fotos.zip');
+const ein = zipEintraege(readFileSync(out + '/feedback/fotos.zip'));
+expect(ein.map((e) => e.name).join() === stamm + '_01.jpg,' + stamm + '_02.jpg' && ein.every((e) => e.methode === 0 && e.daten[0] === 0xff && e.daten[1] === 0xd8), 'ZIP: ' + ein.map((e) => e.name));
+step('11: Ohne Teilen-Menü: PDF und ' + zipDl.suggestedFilename() + ' heruntergeladen (' + ein.map((e) => e.name).join(', ') + ', gültige JPEG)');
+await page.evaluate(() => (window.__keinTeilen = false));
+await page.goto(B + '#/');
+await page.getByRole('region', { name: 'Zu senden' }).getByText('Decke 1.OG').click();
+// Mit Teilen-Menü gehen die Fotos einzeln mit, nie als ZIP
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
-await page.getByText(/Gesendet \d/).waitFor();
+await page.getByText(/An eine App übergeben \d/).waitFor();
 let sh = await lastShare();
-const stamm = 'Linden_Haus 8_Decke 1.OG';
-expect(sh.files.length === 2 && /^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/.test(sh.files[0].name) && sh.files[1].name === stamm + '_Fotos.zip', 'Dateien: ' + JSON.stringify(sh.files.map((f) => f.name)));
+expect(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/.test(sh.files[0].name) && sh.files.slice(1).map((f) => f.name).join() === stamm + '_01.jpg,' + stamm + '_02.jpg', 'Dateien: ' + JSON.stringify(sh.files.map((f) => f.name)));
 expect(sh.text.includes('2 Fotos im Anhang'), 'Mailtext: ' + sh.text);
-const zip = Buffer.from(sh.files[1].b64, 'base64');
-const ein = zipEintraege(zip);
-expect(ein.map((e) => e.name).join() === stamm + '_01.jpg,' + stamm + '_02.jpg' && ein.every((e) => e.methode === 0 && e.daten[0] === 0xff && e.daten[1] === 0xd8), 'ZIP: ' + ein.map((e) => e.name));
-writeFileSync(out + '/feedback/fotos.zip', zip);
-step('11: Senden mit Fotos: PDF + ' + sh.files[1].name + ' (' + ein.map((e) => e.name).join(', ') + ', ohne Kompression, gültige JPEG)');
-// Gerät ohne ZIP-Teilen: Fotos einzeln
-await page.evaluate(() => (window.__keinZip = true));
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.locator('.versand').getByRole('button', { name: 'Foto-Optionen' }).click();
 await page.locator('.versand').getByRole('button', { name: 'Originalgrösse' }).click();
@@ -278,21 +279,21 @@ await page.waitForTimeout(400);
 expect((await page.getByRole('region', { name: 'Zu senden' }).count()) === 0, '«Zu senden» nach erneutem Senden nicht leer');
 await page.goto(erste);
 step('Nach dem Senden gleiche Ansicht (Senden, Später senden); «Später senden» legt es wieder unter «Zu senden»; «Nochmals senden» in der Liste öffnet die Ansicht');
-step('11: Kann das Gerät kein ZIP teilen, gehen die Fotos einzeln; «Originalgrösse» = unveränderte Datei');
+step('11: Beim Teilen gehen die Fotos einzeln mit; «Originalgrösse» = unveränderte Datei');
 
 // Status gesichert, Löschdatum, Behalten, Warnung bei Grösse
 const loesch = new Date(Date.now() + 30 * 86400000);
 const datum = loesch.getDate() + '.' + (loesch.getMonth() + 1) + '.';
-await page.locator('.versand').getByText('2 Fotos · werden am ' + datum + ' gelöscht').waitFor();
+await page.locator('.versand').getByText('2 Fotos · übergeben, löschen ab ' + datum).waitFor();
 await page.goto(B + '#/projekt/p1');
-await page.getByText('2 Fotos · werden am ' + datum + ' gelöscht').waitFor();
+await page.getByText('2 Fotos · übergeben, löschen ab ' + datum).waitFor();
 await page.goto(B + '#/einstellungen');
 const sp = page.locator('.speicher-zeile').first();
 await sp.getByText('P1002-BK-001 · Decke 1.OG').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
-await sp.getByText('gesendet, werden nicht gelöscht').waitFor();
+await sp.getByText('übergeben, bleiben gespeichert').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
-await sp.getByText(/werden am/).waitFor();
+await sp.getByText(/löschen ab/).waitFor();
 await page.getByLabel('Warnung bei Mails über (MB)').fill('0.01');
 await page.waitForTimeout(300);
 await page.screenshot({ path: out + '/feedback/speicher.png', fullPage: true });
@@ -301,9 +302,9 @@ await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }
 await page.getByRole('alert').getByText('Könnte für eine Mail zu gross sein').waitFor();
 await page.goto(B + '#/einstellungen');
 await page.getByLabel('Warnung bei Mails über (MB)').fill('15');
-step('11: Gesichert → «werden am ' + datum + ' gelöscht» in Versand und Liste; Speicher: «Nicht löschen»; Warnung über der Mail-Grenze');
+step('11: Übergeben → «löschen ab ' + datum + '» in Versand und Liste; Speicher: «Nicht löschen»; Warnung über der Mail-Grenze');
 
-// Automatisches Löschen beim Start: gesichert vor 31 Tagen → weg; nicht gesicherte bleiben
+// Löschen nach Ablauf der Frist: übergeben vor 31 Tagen → Rückfrage; nicht übergebene bleiben
 await neueKontrolle('Haus 5', 'Stütze 2');
 await page.locator('.anfuegen').getByRole('button', { name: 'Fotos' }).click();
 const [pc2] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-block="fotos"]').getByRole('button', { name: 'Mediathek' }).click()]);
@@ -324,12 +325,18 @@ await page.evaluate(
       };
     }),
 );
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/');
 await page.reload();
+// Nichts wird von selbst gelöscht: die Startseite fragt
+const alt = page.getByRole('region', { name: 'Alte Fotos' });
+await alt.getByText('2 ältere Fotos löschen?').waitFor();
+await alt.getByRole('button', { name: 'Löschen' }).click();
+await page.getByText('Fotos gelöscht').waitFor();
+await page.goto(B + '#/einstellungen');
 await page.getByText('1 Foto', { exact: true }).waitFor();
 expect((await page.locator('.speicher-zeile').count()) === 1, 'Speicher-Zeilen: ' + (await page.locator('.speicher-zeile').count()));
 await page.locator('.speicher-zeile').getByText('noch nicht gesendet').waitFor();
-step('11: Beim Start werden abgelaufene gesicherte Fotos gelöscht, nicht gesicherte bleiben');
+step('11: Nach der Frist fragt die Startseite, bevor übergebene Fotos gelöscht werden; nicht übergebene bleiben');
 
 // Ältere Sicherung mit «Fotos»-Baustein: Fotos werden übernommen, nicht mehr im Protokoll
 const seed = JSON.parse(readFileSync(HERE + 'seed.json', 'utf8'));

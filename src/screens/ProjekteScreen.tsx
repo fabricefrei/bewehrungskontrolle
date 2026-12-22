@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSettings, updateSettings } from '../data/db';
-import { zuSenden as istZuSenden } from '../data/editor';
-import { exportProjekt } from '../data/backup';
+import { db, fotoGruppe, getSettings, updateSettings } from '../data/db';
+import { bkBasis, zuSenden as istZuSenden } from '../data/editor';
+import { exportProjekt, sicherungFaellig } from '../data/backup';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
+import { abgelaufeneFotos, behaltenSetzen } from '../lib/fotos';
 import { shareOrDownload } from '../lib/share';
+import { sichern } from '../lib/sicherung';
 import { navigate, type Route } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { useImport } from '../ui/useImport';
@@ -30,6 +32,7 @@ export function ProjekteScreen() {
   const [showNew, setShowNew] = useState(false);
 
   const settings = useLiveQuery(() => getSettings(), []);
+  const sicherungTage = settings ? sicherungFaellig(settings, kontrollen) : 0;
   const [importieren, importDialog] = useImport();
 
   // Reihenfolge neu durchnummerieren: importierte Projekte können denselben Sortierwert haben, ein blosses Tauschen bewirkte dann nichts
@@ -67,6 +70,21 @@ export function ProjekteScreen() {
   return (
     <div className="content">
       {settings && !mode && <Einrichten s={settings} onSetup={importieren} />}
+      {sicherungTage > 0 && !mode && (
+        <section aria-label="Sicherung" className="panel" style={{ gap: 10 }}>
+          <strong style={{ fontSize: 19, fontWeight: 500 }}>{settings?.lastBackup ? `Letzte Sicherung vor ${sicherungTage} Tagen` : 'Noch keine Sicherung'}</strong>
+          <span className="muted">Alle Protokolle liegen nur auf diesem Gerät. Geht es verloren oder kaputt, sind sie ohne Sicherung weg.</span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary btn-48" style={{ padding: '0 16px' }} onClick={() => sichern(toast)}>
+              Jetzt sichern
+            </button>
+            <button className="btn btn-ghost btn-48" onClick={() => updateSettings({ backupSpaeter: Date.now() + 3 * 86_400_000 })}>
+              In 3 Tagen erinnern
+            </button>
+          </div>
+        </section>
+      )}
+      {settings && !mode && <FotosAlt s={settings} kontrollen={kontrollen} />}
       {zuSenden.length > 0 && !mode && (
         <section aria-label="Zu senden" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="section-head">
@@ -175,10 +193,48 @@ export function ProjekteScreen() {
   );
 }
 
+/** Übergebene Fotos nach Ablauf der Frist: löschen erst, wenn die Person bestätigt, dass sie angekommen sind */
+function FotosAlt({ s, kontrollen }: { s: Settings; kontrollen: Kontrolle[] }) {
+  const toast = useToast();
+  const alt = useLiveQuery(() => abgelaufeneFotos(s), [s.fotoFrist, kontrollen]);
+  if (!alt?.size) return null;
+  const ids = [...alt.values()].flat();
+  const betroffen = kontrollen.filter((k) => alt.has(fotoGruppe(k)));
+  const nummern = [...new Set(betroffen.map((k) => bkBasis(k.bk)))];
+  const loeschen = async () => {
+    const weg = (await db.fotos.bulkGet(ids)).filter((f) => !!f);
+    await db.fotos.bulkDelete(ids);
+    toast(ids.length === 1 ? 'Foto gelöscht' : 'Fotos gelöscht', () => db.fotos.bulkPut(weg));
+  };
+  const behalten = async () => {
+    for (const k of betroffen) await behaltenSetzen(k, true);
+    toast('Fotos bleiben gespeichert');
+  };
+  return (
+    <section aria-label="Alte Fotos" className="panel" style={{ gap: 10 }}>
+      <strong style={{ fontSize: 19, fontWeight: 500 }}>{ids.length === 1 ? '1 älteres Foto löschen?' : ids.length + ' ältere Fotos löschen?'}</strong>
+      <span className="muted">
+        Zu {nummern.slice(0, 3).join(', ')}
+        {nummern.length > 3 ? ` und ${nummern.length - 3} weiteren` : ''}. Sie wurden an eine App übergeben. Bitte nur löschen, wenn sie dort angekommen sind.
+      </span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn-secondary btn-48 btn-danger" onClick={loeschen}>
+          Löschen
+        </button>
+        <button className="btn btn-ghost btn-48" onClick={behalten}>
+          Behalten
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Erste Einrichtung: was für ein vollständiges Protokoll und das Senden noch fehlt. Verschwindet, wenn alles erledigt ist. */
 function Einrichten({ s, onSetup }: { s: Settings; onSetup: () => void }) {
   const schritte: [boolean, string, string, Route][] = [
     [!!(s.name.trim() && s.firma.trim()), 'Name und Firma eintragen', 'Stehen im Kopf des Protokolls und bei «Kontrolle durch».', { name: 'einstellungen' }],
+    [!!s.hinweis.trim(), 'Haftungshinweis eintragen', 'Text eurer Firma am Schluss jedes Protokolls.', { name: 'einstellungen' }],
+    [!!s.kuerzel?.trim(), 'Kürzel in der Protokollnummer', 'Damit zwei Geräte nie die gleiche Nummer vergeben.', { name: 'einstellungen' }],
     [!!s.unterschrift, 'Eigene Unterschrift speichern', 'Dann genügt beim Unterschreiben ein Tipp.', { name: 'einstellungen', unterschrift: true }],
     [!!s.email.trim(), 'Eigene Mail-Adresse eintragen', 'Dorthin sendest du die Protokolle.', { name: 'einstellungen', mail: true }],
   ];

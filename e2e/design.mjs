@@ -151,7 +151,7 @@ expect((await page.locator('.blatt').count()) === 0, 'Abschluss-Screen zeigt Bla
 await page.screenshot({ path: out + '/app/51-abschliessen.png' });
 step('Nach dem Abschliessen: Screen «Abschliessen und senden» ohne Blatt');
 await page.getByRole('button', { name: /^Senden/ }).click();
-await page.getByText(/Gesendet \d/).waitFor();
+await page.getByText(/An eine App übergeben \d/).waitFor();
 const sh = await page.evaluate(() => window.__shares.at(-1));
 expect(!sh.text.includes('Pendenz'), 'Mailtext mit Pendenzen');
 await page.getByRole('button', { name: 'PDF ansehen' }).click();

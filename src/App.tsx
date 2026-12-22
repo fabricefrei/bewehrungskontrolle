@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_SETTINGS, getSettings, requestPersistence, updateSettings } from './data/db';
+import { db, DEFAULT_SETTINGS, nachfuehren, requestPersistence, updateSettings } from './data/db';
 import type { Mode } from './data/model';
 import { fotosAufraeumen } from './lib/fotos';
 import { useToast } from './ui/Toast';
@@ -12,7 +12,7 @@ import { ProjekteScreen } from './screens/ProjekteScreen';
 import { ProjektScreen } from './screens/ProjektScreen';
 import { KontrolleScreen } from './screens/KontrolleScreen';
 import { DurchsichtScreen } from './screens/DurchsichtScreen';
-import { gesperrt } from './data/editor';
+import { gesperrt, projektFuer } from './data/editor';
 import { UnterschriftScreen } from './screens/UnterschriftScreen';
 import { PdfScreen } from './screens/PdfScreen';
 import { MailScreen } from './screens/MailScreen';
@@ -72,19 +72,22 @@ export default function App() {
   const kontrolleQ = useLiveQuery(() => (route.name === 'kontrolle' ? db.kontrollen.get(route.id) : undefined), [route]);
   // useLiveQuery liefert beim Wechsel kurz noch das vorherige Ergebnis: nur die Kontrolle der aktuellen Route verwenden
   const kontrolle = route.name === 'kontrolle' && kontrolleQ?.id === route.id ? kontrolleQ : undefined;
-  const kProjekt = useLiveQuery(() => (kontrolle ? db.projekte.get(kontrolle.projektId) : undefined), [kontrolle?.projektId]);
+  const kProjektJetzt = useLiveQuery(() => (kontrolle ? db.projekte.get(kontrolle.projektId) : undefined), [kontrolle?.projektId]);
+  // Unterschriebene Protokolle zeigen die festgehaltenen Projektangaben. Gleiches Objekt, solange sich nichts ändert (sonst entstünde das PDF neu).
+  const stand = JSON.stringify(kontrolle?.abschluss?.projekt);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const kProjekt = useMemo(() => (kontrolle ? projektFuer(kontrolle, kProjektJetzt) : undefined), [stand, kontrolle?.id, kProjektJetzt]);
 
   useEffect(() => applyTheme(settings.mode), [settings.mode]);
   useEffect(() => {
     requestPersistence();
-    // Beim Start: abgelaufene gesicherte Fotos löschen und auf bald gelöschte hinweisen
+    // Einmal beim Start: ältere Daten nachführen, Fotos ohne Kontrolle entfernen
     if (aufgeraeumt) return;
     aufgeraeumt = true;
-    getSettings()
+    nachfuehren()
       .then(fotosAufraeumen)
-      .then(({ bald }) => bald && toast(bald === 1 ? '1 gesendetes Foto wird in den nächsten Tagen gelöscht (Einstellungen → Speicher)' : bald + ' gesendete Fotos werden in den nächsten Tagen gelöscht (Einstellungen → Speicher)'))
-      .catch(() => {});
-  }, [toast]);
+      .catch((e) => console.warn('Aufräumen beim Start', e));
+  }, []);
 
   const tab = route.name === 'maengel' || route.name === 'einstellungen' ? route.name : 'projekte';
   const tabsOn = route.name !== 'kontrolle' && !(route.name === 'einstellungen' && route.unterschrift);
@@ -120,7 +123,7 @@ export default function App() {
         if (kontrolle.status === 'abgeschlossen') title = 'Protokoll senden';
         else if (!closed) {
           // Wie im Prototyp ohne Zurück-Knopf: zurück nur über «Zurück zur Bearbeitung»
-          title = 'Durchsicht und Unterschrift';
+          title = 'Durchsicht';
           back = null;
         }
         body = <DurchsichtScreen kontrolle={kontrolle} projekt={kProjekt} settings={settings} />;

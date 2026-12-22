@@ -73,7 +73,8 @@ export const MASSNAHMEN: { id: Massnahme; label: string; icon: string; text: str
   },
 ];
 
-export const HINWEIS =
+/** Früherer Standardtext. Er gehört in kein echtes Protokoll: wo er noch gespeichert ist, gilt der Haftungshinweis als leer. */
+export const HINWEIS_BEISPIEL =
   'Beispieltext für den Haftungshinweis. Jede Firma gibt ihren eigenen Text in den Einstellungen ein.';
 
 export const VERTEILER = ['Projektordner', 'Kopie an Unternehmer (per Mail)', 'Kopie an Bauleitung (per Mail)'];

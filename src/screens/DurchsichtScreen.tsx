@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../data/db';
-import { polierUnterschrieben, visaAnzahl } from '../data/editor';
+import { bkBasis, dateiName, eigeneKontrolle, endeVorBeginn, polierUnterschrieben, projektStand, revOf, visaAnzahl } from '../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtDatum, fmtTimestamp, todayIso } from '../lib/format';
-import { dateiName } from '../data/editor';
-import { bkBasis, neueRevision, revOf } from '../data/db';
-import { MAX_DATEIEN, fotosEinzeln, sendeTeil, sendungVorbereiten, teileFuer, type Auswahl, type Sendung } from '../lib/versand';
+import { neueRevision } from '../data/db';
+import { MAX_DATEIEN, fotosEinzeln, nichtGesendet, sendeTeil, sendungVorbereiten, teileFuer, type Auswahl, type Sendung } from '../lib/versand';
 import { behaltenSetzen, fotoFrist, fotoStand, fotosVon, komprimieren, mailGrenze, mb } from '../lib/fotos';
 import { firmaAktuell, firmaFuer, protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
+import { Dialog } from '../ui/Dialog';
 import { NeuLaden } from '../ui/Fehler';
-import { istLadefehler } from '../ui/status';
+import { LANGSAM, istLadefehler, langsamMelden } from '../ui/status';
 import { ProtokollBlatt } from './kontrolle/ProtokollBlatt';
 
 // Durchsicht mit dem Polier und Unterschriften. Vorlage: Screen «signieren» im Prototyp.
@@ -41,8 +41,10 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
     navigate({ name: 'kontrolle', id: rev.id }, true);
   };
   const visa = visaAnzahl(k);
-  const upd = (patch: Partial<Kontrolle>) => db.kontrollen.update(k.id, { ...patch, updatedAt: Date.now() });
-  const ingHinterlegt = settings.unterschrift ? () => upd({ ing: { img: settings.unterschrift, name: k.kontrolleur, at: Date.now(), status: 'signed' } }) : undefined;
+  const upd = (patch: Partial<Kontrolle>) => langsamMelden(db.kontrollen.update(k.id, { ...patch, updatedAt: Date.now() }), () => toast(LANGSAM));
+  // Die gespeicherte Unterschrift gehört zum eigenen Namen: kontrolliert jemand anderes, wird von Hand unterschrieben
+  const eigene = eigeneKontrolle(k, settings);
+  const ingHinterlegt = settings.unterschrift && eigene ? () => upd({ ing: { img: settings.unterschrift, name: k.kontrolleur, at: Date.now(), status: 'signed' } }) : undefined;
   const ingUnterschreiben = () => navigate({ name: 'kontrolle', id: k.id, view: 'sign-ing' });
   const untUnterschreiben = () => navigate({ name: 'kontrolle', id: k.id, view: 'sign-unt' });
 
@@ -50,16 +52,21 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
     if (busy) return;
     setBusy(true);
     const now = Date.now();
-    await db.kontrollen.update(k.id, {
-      status: 'abgeschlossen',
-      closedAt: now,
-      bis: bis || undefined,
-      abschluss: firmaAktuell(projekt, settings),
-      updatedAt: now,
-    });
-    setBis(null);
-    setBusy(false);
-    toast('Protokoll abgeschlossen');
+    try {
+      await upd({
+        status: 'abgeschlossen',
+        closedAt: now,
+        bis: bis || undefined,
+        // Hat der Polier unterschrieben, stehen die Angaben seit der Unterschrift fest
+        abschluss: k.abschluss ?? { ...firmaAktuell(projekt, settings), ...(projekt ? { projekt: projektStand(projekt) } : {}) },
+      });
+      setBis(null);
+      toast('Protokoll abgeschlossen');
+    } catch {
+      toast('Abschliessen fehlgeschlagen. Bitte nochmals versuchen.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -72,7 +79,13 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             <span style={{ flex: 1 }}>Unterschriebene Fassung vom {fmtTimestamp(k.closedAt)}. Weiterbearbeitet in einer neueren Revision.</span>
           </div>
         )}
-        {!closed && !ersetzt && !settings.unterschrift && !k.ing && (
+        {!closed && !ersetzt && !!settings.unterschrift && !eigene && !k.ing && (
+          <div className="hint-bar">
+            <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
+            <span style={{ flex: 1 }}>Kontrolliert durch {k.kontrolleur}: bitte von Hand unterschreiben. Die gespeicherte Unterschrift gehört zu {settings.name || 'einem anderen Namen'}.</span>
+          </div>
+        )}
+        {!closed && !ersetzt && !settings.unterschrift && eigene && !k.ing && (
           <div className="hint-bar">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span style={{ flex: 1 }}>Tipp: Eigene Unterschrift einmal hinterlegen, dann genügt hier ein Tipp.</span>
@@ -99,9 +112,9 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
                       toast('Unterschrift entfernt', () => upd({ ing: old }));
                     },
                     untEntfernen: () => {
-                      const old = k.unt;
-                      upd({ unt: undefined });
-                      toast('Visum Unternehmer entfernt', () => upd({ unt: old }));
+                      const { unt, abschluss } = k;
+                      upd({ unt: undefined, abschluss: undefined });
+                      toast('Visum Unternehmer entfernt', () => upd({ unt, abschluss }));
                     },
                   }
             }
@@ -156,51 +169,52 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
       </div>
 
       {revFrage && (
-        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setRevFrage(false)}>
-          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="rev-title" style={{ width: 'min(540px, 100%)', gap: 18 }}>
-            <div className="dialog-title" id="rev-title">
-              Zurück zur Bearbeitung?
-            </div>
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Der Polier hat unterschrieben. Die unterschriebene Version wird als «{k.bk}» gespeichert. Zur Bearbeitung öffnet sich eine neue Version ohne Unterschriften («{bkBasis(k.bk)} Rev.{' '}
-              {revOf(k.bk) + 1}»).
-            </p>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" disabled={busy} onClick={zurBearbeitung} style={{ height: 56, justifyContent: 'flex-start', padding: '0 20px', fontSize: 17 }}>
-                Speichern und bearbeiten
-              </button>
-              <button className="btn btn-secondary" onClick={() => setRevFrage(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
-                Abbrechen
-              </button>
-            </div>
+        <Dialog titelId="rev-title" onClose={() => setRevFrage(false)} style={{ width: 'min(540px, 100%)', gap: 18 }}>
+          <div className="dialog-title" id="rev-title">
+            Zurück zur Bearbeitung?
           </div>
-        </div>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            Der Polier hat unterschrieben. Die unterschriebene Version wird als «{k.bk}» gespeichert. Zur Bearbeitung öffnet sich eine neue Version ohne Unterschriften («{bkBasis(k.bk)} Rev.{' '}
+            {revOf(k.bk) + 1}»).
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" disabled={busy} onClick={zurBearbeitung} style={{ height: 56, justifyContent: 'flex-start', padding: '0 20px', fontSize: 17 }}>
+              Speichern und bearbeiten
+            </button>
+            <button className="btn btn-secondary" onClick={() => setRevFrage(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
+              Abbrechen
+            </button>
+          </div>
+        </Dialog>
       )}
 
       {bis != null && (
-        <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setBis(null)}>
-          <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="fin-title" style={{ width: 'min(540px, 100%)', gap: 18 }}>
-            <div className="dialog-title" id="fin-title">
-              Protokoll abschliessen?
-            </div>
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Danach lässt sich das Protokoll nicht mehr ändern, nur noch korrigieren (neue Fassung).</p>
-            <div className="field">
-              <label htmlFor="fin-bis">Ende der Kontrolle</label>
-              <input id="fin-bis" type="time" className="input big" style={{ maxWidth: 220 }} value={bis} onChange={(e) => setBis(e.target.value)} />
-              <span className="muted" style={{ fontSize: 14 }}>
-                {heute ? 'Vorschlag: jetzt. Bei Bedarf anpassen.' : `Die Kontrolle war am ${fmtDatum(k.datum)}. Endzeit bei Bedarf eintragen; leer erscheint nur die Startzeit.`}
-              </span>
-            </div>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" disabled={busy} onClick={finalize} style={{ height: 56, minWidth: 220, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
-                Abschliessen
-              </button>
-              <button className="btn btn-secondary" onClick={() => setBis(null)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
-                Abbrechen
-              </button>
-            </div>
+        <Dialog titelId="fin-title" onClose={() => setBis(null)} style={{ width: 'min(540px, 100%)', gap: 18 }}>
+          <div className="dialog-title" id="fin-title">
+            Protokoll abschliessen?
           </div>
-        </div>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Danach lässt sich das Protokoll nicht mehr ändern, nur noch korrigieren (neue Fassung).</p>
+          <div className="field">
+            <label htmlFor="fin-bis">Ende der Kontrolle</label>
+            <input id="fin-bis" type="time" className="input big" style={{ maxWidth: 220 }} value={bis} onChange={(e) => setBis(e.target.value)} />
+            <span className="muted" style={{ fontSize: 14 }}>
+              {heute ? 'Vorschlag: jetzt. Bei Bedarf anpassen.' : `Die Kontrolle war am ${fmtDatum(k.datum)}. Endzeit bei Bedarf eintragen; leer erscheint nur die Startzeit.`}
+            </span>
+            {endeVorBeginn(k.von, bis) && (
+              <span role="alert" style={{ fontSize: 15, color: 'var(--warn-ink)' }}>
+                Das Ende liegt vor dem Beginn ({k.von} Uhr). Stimmt das, z.B. bei einer Kontrolle über Mitternacht?
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" disabled={busy} onClick={finalize} style={{ height: 56, minWidth: 220, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              {endeVorBeginn(k.von, bis) ? 'Trotzdem abschliessen' : 'Abschliessen'}
+            </button>
+            <button className="btn btn-secondary" onClick={() => setBis(null)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
+              Abbrechen
+            </button>
+          </div>
+        </Dialog>
       )}
     </div>
   );
@@ -305,6 +319,12 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
     const r = await sendeTeil(k, projekt, settings, toast, auswahl, sendung, teil);
     if (r === 'shared') setTeil(teil + 1 < sendung.teile.length ? teil + 1 : 0);
   });
+  // Im Mailprogramm abgebrochen: das erfährt die App nicht, darum lässt sich der Vermerk zurücknehmen
+  const zuruecknehmen = run(async () => {
+    await nichtGesendet(k);
+    setTeil(0);
+    toast('Steht wieder unter «Zu senden»');
+  });
   const korrigieren = run(async () => {
     const rev = await neueRevision(k);
     toast('«' + rev.bk + '» angelegt. Das Original bleibt unverändert.');
@@ -339,8 +359,13 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
           {/* Nach dem Senden bleibt die Ansicht gleich (nochmals senden, Fotos separat, später senden); nur dieser Vermerk kommt dazu */}
           {k.sentAt && (
             <span className="versand-gesendet">
-              <i className="ph ph-check-circle" aria-hidden /> Gesendet {fmtTimestamp(k.sentAt)}
+              <i className="ph ph-check-circle" aria-hidden /> An eine App übergeben {fmtTimestamp(k.sentAt)}
               {k.spaeter ? ' · wieder unter «Zu senden»' : ''}
+              {!k.spaeter && (
+                <button className="btn btn-ghost btn-48" disabled={busy} style={{ padding: '0 8px', fontSize: 15 }} onClick={zuruecknehmen}>
+                  Doch nicht abgeschickt?
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -387,7 +412,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
                     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span>Fotos nicht löschen</span>
                       <span className="muted" style={{ fontSize: 14 }}>
-                        {fotoFrist(settings) ? 'Sonst werden sie ' + fotoFrist(settings) + ' Tage nach dem Senden gelöscht (Einstellungen → Speicher).' : 'In den Einstellungen ist «nie löschen» gewählt.'}
+                        {fotoFrist(settings) ? 'Sonst werden sie ' + fotoFrist(settings) + ' Tage nach dem Senden zum Löschen vorgeschlagen (Einstellungen → Speicher).' : 'In den Einstellungen ist «nie» gewählt.'}
                       </span>
                     </span>
                   </label>
