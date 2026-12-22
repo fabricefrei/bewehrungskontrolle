@@ -109,6 +109,8 @@ await page.getByRole('button', { name: 'Projekte verwalten' }).click();
 await waehle(page.getByRole('button', { name: 'Importieren' }), out + '/projekt.json');
 await page.getByRole('dialog').getByText('Projekt importieren?').waitFor();
 await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+// goto ändert die Adresse an der App vorbei: erst weiter, wenn der Eintrag des Dialogs aus dem Verlauf weg ist
+await page.waitForFunction(() => history.state?.dialog == null);
 step('Projekt-Datei: Import mit Polier, eigenem Logo und Häufigen Mängeln; beim zweiten Mal Rückfrage «Projekt importieren?»');
 
 await page.goto(B + '#/projekt/px/einstellungen');
