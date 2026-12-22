@@ -1910,14 +1910,14 @@ textarea.input.big {
   /* Navigation links statt unten: quer ist die Höhe knapp */
   .app.mit-tabs {
     position: relative;
-    padding-left: 104px;
+    padding-left: 120px;
   }
   .tabbar {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
-    width: 104px;
+    width: 120px;
     display: flex;
     flex-direction: column;
     padding-top: 12px;
