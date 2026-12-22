@@ -14,7 +14,7 @@ const shot = (n) => page.screenshot({ path: `${out}/${dir}/${n}.png` });
 const overflow = () => page.evaluate(() => { const w = document.documentElement.clientWidth; const bad = []; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.width && r.right > w + 1 && getComputedStyle(el).position !== 'fixed') bad.push((el.className || el.tagName).toString().slice(0, 40) + ':' + Math.round(r.right)); } return bad.slice(0, 6); });
 const check = async (n) => { await shot(n); const o = await overflow(); console.log(n, o.length ? 'ÜBERLAUF ' + o.join(' | ') : 'ok'); };
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 await page.waitForTimeout(3500);
@@ -22,7 +22,7 @@ await check('01-einstellungen');
 await page.goto(B + '#/'); await page.waitForTimeout(300); await check('02-projekte');
 await page.goto(B + '#/projekt/p1'); await page.waitForTimeout(300); await check('03-projekt');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click(); await check('04-dialog');
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 await page.getByText(/Punkten geprüft/).waitFor();

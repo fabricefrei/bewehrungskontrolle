@@ -71,9 +71,9 @@ export function UnterschriftScreen(props: Props) {
 
   return (
     <div className="sign-screen">
-      <div className="hint-bar only-portrait">
+      <div className="hint-bar dreh-hinweis">
         <i className="ph ph-device-rotate" style={{ fontSize: 22 }} aria-hidden />
-        <span style={{ flex: 1 }}>Querformat empfohlen: Gerät drehen für mehr Platz zum Unterschreiben.</span>
+        <span style={{ flex: 1 }}>Für mehr Platz das Handy quer halten.</span>
       </div>
       <div className="sign-kopf">
         <h2 className="sign-title">
@@ -111,6 +111,18 @@ export function UnterschriftScreen(props: Props) {
         <div className="sig-line" />
         <span className="sig-x">×</span>
         <span className="sig-caption">{caption}</span>
+        {/* Werkzeuge direkt am Feld, erst wenn es etwas zu korrigieren gibt */}
+        {anzahl > 0 && (
+          <div className="sig-werkzeuge">
+            <button className="btn btn-48" onClick={() => pad.current?.rueckgaengig()}>
+              <i className="ph ph-arrow-counter-clockwise" style={{ fontSize: 20 }} aria-hidden />
+              Rückgängig
+            </button>
+            <button className="btn btn-48" onClick={() => pad.current?.loeschen()}>
+              Löschen
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="sign-knoepfe">
@@ -127,15 +139,8 @@ export function UnterschriftScreen(props: Props) {
         <button className="btn btn-secondary nur-kompakt" onClick={zurueck} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>
           Abbrechen
         </button>
-        <div style={{ flex: 1 }} />
-        <button className="btn btn-secondary" disabled={!anzahl} onClick={() => pad.current?.rueckgaengig()} style={{ height: 56, padding: '0 18px', fontSize: 17, gap: 8 }}>
-          <i className="ph ph-arrow-counter-clockwise" style={{ fontSize: 20 }} aria-hidden />
-          Rückgängig
-        </button>
-        <button className="btn btn-secondary" disabled={!anzahl} onClick={() => pad.current?.loeschen()} style={{ height: 56, minWidth: 120, padding: '0 18px', fontSize: 17 }}>
-          Löschen
-        </button>
-        <button className="btn btn-primary" disabled={!anzahl} onClick={bestaetigen} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+        <div className="foot-spacer" style={{ flex: 1 }} />
+        <button className="btn btn-primary bestaetigen" disabled={!anzahl} onClick={bestaetigen} style={{ height: 56, minWidth: 200, padding: '0 20px', fontSize: 18 }}>
           Bestätigen
         </button>
       </div>

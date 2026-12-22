@@ -25,6 +25,7 @@ import type { BausteinTyp, Kontrolle, Projekt, Settings } from '../data/model';
 import { useToast } from '../ui/Toast';
 import { Dialog } from '../ui/Dialog';
 import { navigate, useZurueckTaste } from '../ui/route';
+import { useBreit } from '../ui/handy';
 import { insBild } from '../ui/insBild';
 import { LANGSAM, langsamMelden, setSpeicherStand } from '../ui/status';
 import { BemBlock, CheckBlock, ErgBlock, FreitextBaustein, ProjektBlock, SkizzeBaustein, ZeitBlock, type BausteinProps, type BlockProps, type Upd } from './kontrolle/Bloecke';
@@ -123,9 +124,11 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   const signiert = polierUnterschrieben(k);
   const [busy, setBusy] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  // Tablet quer: die Liste «Inhalt» steht fest neben dem Protokoll
+  const breit = useBreit();
   // Projektdaten und Kontrollbemerkungen sind standardmässig zugeklappt
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ projekt: !!kontrolle.bauteil.trim(), bem: true }));
-  useZurueckTaste(navOpen, () => setNavOpen(false));
+  useZurueckTaste(navOpen && !breit, () => setNavOpen(false));
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
@@ -200,24 +203,19 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
   return (
     <div className="ed">
       <div className="ed-bar">
-        <button className="btn btn-secondary" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Inhalt" style={{ height: 48, gap: 8, padding: '0 14px', fontSize: 16 }}>
-          <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
-          <span className="nur-gross">Inhalt</span>
-        </button>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            <strong>{projekt?.name}</strong> · {projekt?.objOn && k.objekt ? k.objekt + ' · ' : ''}
-            {k.bauteil || 'Bauteil offen'} · {projekt?.nr}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={TOTAL_PUNKTE} aria-valuenow={checked} aria-label="Geprüfte Punkte">
-              <div style={{ width: (checked / TOTAL_PUNKTE) * 100 + '%' }} />
-            </div>
-            <span style={{ fontSize: 15, fontWeight: 500, whiteSpace: 'nowrap' }}>
-              {checked} von {TOTAL_PUNKTE} Punkten geprüft
-            </span>
-          </div>
+        {/* Projekt, Bauteil und Nummer stehen schon im Titel */}
+        {!breit && (
+          <button className="btn btn-secondary btn-48" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Inhalt" style={{ padding: '0 14px', fontSize: 16 }}>
+            <i className="ph ph-list-bullets" style={{ fontSize: 20 }} aria-hidden />
+            Inhalt
+          </button>
+        )}
+        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={TOTAL_PUNKTE} aria-valuenow={checked} aria-label="Geprüfte Punkte">
+          <div style={{ width: (checked / TOTAL_PUNKTE) * 100 + '%' }} />
         </div>
+        <span style={{ fontSize: 15, fontWeight: 500, whiteSpace: 'nowrap' }}>
+          {checked} von {TOTAL_PUNKTE} <span className="nur-gross">Punkten </span>geprüft
+        </span>
       </div>
 
       {signiert && (
@@ -231,9 +229,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
       )}
 
       <div className="ed-main">
-        {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} />}
-        {navOpen && (
-          <nav aria-label="Sprungliste" className="jump">
+        {navOpen && !breit && <div className="nav-backdrop" onClick={() => setNavOpen(false)} />}
+        {(navOpen || breit) && (
+          <nav aria-label="Sprungliste" className={'jump' + (breit ? ' docked' : '')}>
             <div className="caps muted" style={{ padding: '14px 16px 8px' }}>
               Inhalt
             </div>
@@ -247,9 +245,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                     </span>
                     <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500, opacity: b.hidden ? 0.5 : 1 }}>{b.titel}</span>
                     {st && (
-                      <span style={{ fontSize: 16, color: STAND_SYM[st][2] }} title={STAND_SYM[st][1]}>
-                        {STAND_SYM[st][0]}
-                      </span>
+                      <i className={'ph ' + STAND_SYM[st][0]} role="img" aria-label={STAND_SYM[st][1]} title={STAND_SYM[st][1]} style={{ fontSize: 20, color: STAND_SYM[st][2] }} />
                     )}
                   </button>
                   {b.hidden && (
@@ -264,7 +260,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
         )}
 
         <div ref={scroller} className="ed-scroll" data-editor-scroller>
-          <fieldset className="ed-blocks" disabled={signiert} style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
+          <fieldset className="ed-blocks" disabled={signiert} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {sichtbar.map((b) => {
               const st = blockStand(b, k, projekt);
               const isCollapsed = !!collapsed[b.id];
@@ -272,7 +268,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
               const Body = BODY[b.typ];
               const toggle = () => setCollapsed((c) => ({ ...c, [b.id]: !isCollapsed }));
               return (
-                  <section key={b.id} data-block={b.id} className="block" aria-label={b.titel}>
+                  <section key={b.id} data-block={b.id} className={'block' + (isCollapsed ? ' zu' : '')} aria-label={b.titel}>
                     {/* Ein Tipp irgendwo auf die Kopfleiste klappt auf oder zu – ausser auf das Menü */}
                     <div className="block-head" onClick={toggle}>
                       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -295,8 +291,9 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                         )}
                       </div>
                       {st && b.id !== 'zeit' && (
-                        <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', color: STAND_SYM[st][2], paddingRight: 4 }}>
-                          <span title={STAND_SYM[st][1]}>{STAND_SYM[st][0]}</span> <span className="nur-gross">{STAND_SYM[st][1]}</span>
+                        <span className={'stand' + (st === 'voll' ? ' muted' : '')} style={st === 'voll' ? undefined : { color: STAND_SYM[st][2] }}>
+                          <i className={'ph ' + STAND_SYM[st][0]} title={STAND_SYM[st][1]} style={{ fontSize: 20, color: STAND_SYM[st][2] }} aria-hidden />
+                          <span className="nur-gross">{STAND_SYM[st][1]}</span>
                         </span>
                       )}
                       {b.id === 'check' && !hatMangel(k) && checked < TOTAL_PUNKTE && (
@@ -356,10 +353,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
                     )}
                     {isCollapsed ? (
                       <button type="button" className="block-summary" onClick={toggle}>
-                        <span className="muted" style={{ flex: 1, minWidth: 0, fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {summary || 'Zugeklappt'}
-                        </span>
-                        <span style={{ fontSize: 15, color: 'var(--color-accent)' }}>Bearbeiten</span>
+                        {summary || 'Zugeklappt'}
                       </button>
                     ) : (
                       <div className="block-body">
@@ -390,16 +384,16 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
 
       <div className="ed-foot">
         <div className="foot-spacer" style={{ flex: 1 }} />
-        <button className="btn btn-secondary" onClick={() => wechsle('pdf')} style={{ height: 56, minWidth: 130, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+        <button className="btn btn-secondary" onClick={() => wechsle('pdf')} style={{ height: 56, minWidth: 130, padding: '0 20px', fontSize: 18 }}>
           Vorschau
         </button>
         {signiert ? (
-          <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+          <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, padding: '0 20px', fontSize: 18 }}>
             Zur Durchsicht
           </button>
         ) : (
           // Sind noch Punkte offen, fragt ein Dialog nach; sonst geht es direkt zur Durchsicht
-          <button className="btn btn-primary" onClick={() => (offen.length ? setCloseAsk(true) : wechsle('durchsicht'))} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+          <button className="btn btn-primary" onClick={() => (offen.length ? setCloseAsk(true) : wechsle('durchsicht'))} style={{ height: 56, minWidth: 240, padding: '0 20px', fontSize: 18 }}>
             Zur Unterschrift
           </button>
         )}
@@ -434,7 +428,7 @@ export function KontrolleScreen({ kontrolle, projekt, settings }: { kontrolle: K
             Als Nächstes geht ihr das Protokoll gemeinsam durch und unterschreibt. Abgeschlossen ist es erst danach.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            <button className="btn btn-primary" onClick={() => wechsle('durchsicht')} style={{ height: 56, minWidth: 240, padding: '0 20px', fontSize: 18 }}>
               Trotzdem zur Unterschrift
             </button>
             <button className="btn btn-secondary" onClick={() => setCloseAsk(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>

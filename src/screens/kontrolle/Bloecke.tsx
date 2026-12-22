@@ -266,21 +266,19 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
       return { punkte };
     });
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
       {GRUPPEN.map((g) => {
         const multi = g.items.length > 1;
         const done = g.items.filter((it) => k.punkte[it.id]).length;
         return (
           <div key={g.id} style={{ display: 'flex', flexDirection: 'column' }}>
-            {multi ? (
+            {multi && (
               <div className="check-head">
                 <span style={{ flex: 1, fontSize: 18, fontWeight: 500 }}>{g.title}</span>
                 <span className="muted" style={{ fontSize: 15 }}>
                   {done}/{g.items.length}
                 </span>
               </div>
-            ) : (
-              <div style={{ borderBottom: 'var(--bw) solid var(--color-divider)' }} />
             )}
             {g.items.map((it) => {
               const v = k.punkte[it.id];
@@ -288,7 +286,7 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                 <div key={it.id} className="check-item" data-punkt={it.id}>
                   <div className="check-row">
                     <div style={{ flex: '1 1 220px', minWidth: 0, opacity: v === 'nr' ? 0.7 : 1 }}>
-                      <div style={{ fontSize: multi ? 17 : 18, fontWeight: multi ? 400 : 500, textDecoration: v === 'nr' ? 'line-through' : 'none' }}>{it.label}</div>
+                      <div style={{ fontSize: 17, fontWeight: 500, textDecoration: v === 'nr' ? 'line-through' : 'none' }}>{it.label}</div>
                       {it.sub && (
                         <div className="muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
                           {it.sub}
@@ -296,7 +294,8 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                       )}
                       {it.bauleitung && (
                         <div className="muted" style={{ fontSize: 14 }}>
-                          * Verantwortung bei der Bauleitung
+                          {/* Der Stern bezieht sich auf die Stichworte darüber */}
+                          {it.sub?.includes('*') ? '* ' : ''}Verantwortung bei der Bauleitung
                         </div>
                       )}
                     </div>

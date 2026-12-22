@@ -21,7 +21,7 @@ const sign = async () => {
 };
 const noHScroll = async (w) => expect((await page.evaluate(() => document.documentElement.scrollWidth)) <= w, 'seitlicher Überlauf');
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 await page.getByRole('button', { name: 'Mängel', exact: true }).waitFor();
@@ -31,7 +31,7 @@ await page.goto(B + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
 const dlg = await page.getByRole('dialog').boundingBox();
 expect(dlg.width === 390 && dlg.height >= 840, 'Dialog nicht im Vollbild: ' + JSON.stringify(dlg));
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 step('Dialog im Vollbild, Kontrolle gestartet');

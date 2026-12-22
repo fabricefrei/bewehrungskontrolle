@@ -48,7 +48,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
   };
 
   return (
-    <div className="content" style={{ maxWidth: 860, gap: 24 }}>
+    <div className="content" style={{ gap: 24 }}>
       <div className="field">
         <label htmlFor="mail-adr" style={{ fontWeight: 500 }}>
           Eigene E-Mail-Adresse (Empfänger)
@@ -70,7 +70,7 @@ export function MailScreen({ settings }: { settings: Settings }) {
         ))}
       </div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <button className="btn btn-primary" onClick={test} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+        <button className="btn btn-primary" onClick={test} style={{ height: 56, minWidth: 240, padding: '0 20px', fontSize: 18 }}>
           Test-PDF senden
         </button>
         <button className="btn btn-secondary" onClick={copy} style={{ height: 56, padding: '0 18px', fontSize: 17 }}>

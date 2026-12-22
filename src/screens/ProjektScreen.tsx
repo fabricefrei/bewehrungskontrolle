@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, fotoGruppe, getSettings, kontrolleAnlegen, startWerte } from '../data/db';
+import { db, fotoGruppe, getSettings, kontrolleAnlegen } from '../data/db';
 import { fotoFrist, fotoStand } from '../lib/fotos';
 import { TOTAL_PUNKTE, ergebnisTag } from '../data/catalog';
 import type { Kontrolle, Projekt } from '../data/model';
 import { geprueft, gesperrt, zuSenden } from '../data/editor';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
+import { kontrolleOeffnen } from '../ui/oeffnen';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { KontrolleDialog } from './KontrolleDialog';
@@ -16,6 +17,9 @@ import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
 import { shareOrDownload } from '../lib/share';
 import { insBild } from '../ui/insBild';
 
+/** So viele abgeschlossene Protokolle stehen in der Liste, bis man alle anzeigt */
+const FERTIG_MAX = 5;
+
 export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; settingsOpen: boolean }) {
   const toast = useToast();
   const kontrollen = useLiveQuery(() => db.kontrollen.where('projektId').equals(projekt.id).reverse().sortBy('updatedAt'), [projekt.id]) ?? [];
@@ -24,14 +28,12 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
 
   const drafts = kontrollen.filter((k) => !gesperrt(k));
   const done = kontrollen.filter((k) => gesperrt(k));
+  // Die neuesten zuerst; ältere erst auf Wunsch
+  const [alle, setAlle] = useState(false);
   const [delFrage, setDelFrage] = useState<string | null>(null);
   const upd = (patch: Partial<Projekt>) => db.projekte.update(projekt.id, patch);
   const toggleSettings = () => navigate({ name: 'projekt', id: projekt.id, settings: !settingsOpen }, true);
 
-  const open = async (k: Kontrolle) => {
-    if (k.status === 'vorbereitet') await db.kontrollen.update(k.id, { status: 'entwurf', ...(await startWerte()), updatedAt: Date.now() });
-    navigate({ name: 'kontrolle', id: k.id });
-  };
   const del = async (k: Kontrolle) => {
     await db.kontrollen.delete(k.id);
     setMenuFor(null);
@@ -73,23 +75,13 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
   const listed = projekt.objekte.filter((o) => (projekt.objOn ? o.name : o.polier));
 
   return (
-    <div className="content" style={{ gap: 36 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, maxWidth: 760 }}>
-          <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 28px' }}>
-            <Info label="Projektnummer" value={projekt.nr} />
-            <Info label="Unternehmer" value={projekt.unt || '–'} />
-          </div>
-          {settingsOpen ? (
-            <button className="btn btn-primary" style={{ height: 48, padding: '0 20px', fontSize: 16 }} onClick={toggleSettings}>
-              Fertig
-            </button>
-          ) : (
-            <button className="btn btn-secondary btn-sq" aria-label="Projekt-Einstellungen" title="Projekt-Einstellungen" onClick={toggleSettings}>
-              <i className="ph ph-sliders-horizontal" style={{ fontSize: 22 }} aria-hidden />
-            </button>
-          )}
-        </div>
+    <div className="content">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {settingsOpen && (
+          <button className="btn btn-primary btn-48" style={{ alignSelf: 'flex-end', padding: '0 20px', fontSize: 16 }} onClick={toggleSettings}>
+            Fertig
+          </button>
+        )}
 
         {settingsOpen && (
           <div className="panel">
@@ -176,30 +168,48 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
           </div>
         )}
 
-        {!settingsOpen && listed.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 760 }}>
-            <span className="muted" style={{ fontSize: 13, paddingBottom: 6 }}>
-              {projekt.objOn ? 'Objekte und Poliere' : 'Poliere'}
-            </span>
-            {listed.map((o, i) => (
-              <div
-                key={i}
-                style={{ display: 'grid', gridTemplateColumns: projekt.objOn ? 'minmax(0, 140px) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 16, padding: '7px 0', borderTop: '1px solid var(--color-divider)', fontSize: 15 }}
-              >
-                {projekt.objOn && <span style={{ fontWeight: 500 }}>{o.name}</span>}
-                <span className="muted">{o.polier || 'Polier offen'}</span>
-              </div>
-            ))}
-          </div>
+        {/* Zuerst, wofür man herkommt: eine Kontrolle beginnen. Die Projektangaben stehen im Titel, Objekte und Poliere auf Wunsch */}
+        {!settingsOpen && (
+          <>
+            <div className="aktionen">
+              <BigAction primary icon="ph-plus" title="Neue Kontrolle" sub="Jetzt vor Ort starten" onClick={() => setDialog('start')} />
+              <BigAction icon="ph-clipboard-text" title="Kontrolle vorbereiten" sub="Im Büro anlegen, später starten" onClick={() => setDialog('prep')} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              {/* Ein einziger Polier ohne Objekte: direkt nennen, da gibt es nichts aufzuklappen */}
+              {!projekt.objOn && listed.length === 1 ? (
+                <span className="muted" style={{ flex: 1, alignSelf: 'center' }}>
+                  Polier: {listed[0].polier}
+                </span>
+              ) : listed.length > 0 ? (
+                <details className="mehr">
+                  <summary>
+                    <i className="ph ph-caret-down" aria-hidden />
+                    {projekt.objOn ? 'Objekte und Poliere' : 'Poliere'} ({listed.length})
+                  </summary>
+                  {listed.map((o, i) => (
+                    <div key={i} className="mehr-zeile">
+                      {projekt.objOn && <span style={{ fontWeight: 500 }}>{o.name}</span>}
+                      <span className="muted">{o.polier || 'Polier offen'}</span>
+                    </div>
+                  ))}
+                </details>
+              ) : (
+                <span style={{ flex: 1 }} />
+              )}
+              <button className="btn btn-ghost btn-48" aria-label="Projekt-Einstellungen" style={{ padding: '0 8px' }} onClick={toggleSettings}>
+                <i className="ph ph-sliders-horizontal" style={{ fontSize: 20 }} aria-hidden />
+                <span className="nur-gross">Projekt-Einstellungen</span>
+                <span className="nur-handy">Bearbeiten</span>
+              </button>
+            </div>
+          </>
         )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, maxWidth: 760 }}>
-          <BigAction primary icon="ph-plus" title="Neue Kontrolle" sub="Jetzt vor Ort starten" onClick={() => setDialog('start')} />
-          <BigAction icon="ph-clipboard-text" title="Kontrolle vorbereiten" sub="Als Entwurf ablegen, später starten" onClick={() => setDialog('prep')} />
-        </div>
       </div>
 
-      <section style={{ display: 'flex', flexDirection: 'column' }}>
+      {!settingsOpen && (
+        <>
+      <section className="liste">
         <div className="section-head">
           <h3>Entwürfe</h3>
           <span className="muted small">{drafts.length}</span>
@@ -210,21 +220,13 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
           return (
             <div className="list-item" key={k.id}>
               <div className="list-item-row">
-                <button className="plain-btn" onClick={() => open(k)} style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                  <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-                    {k.bk} {!prep && '· ' + fmtDatum(k.datum)}
-                    {prep && (
-                      <span className="pill pill-sel" style={{ fontSize: 12 }}>
-                        vorbereitet
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.25 }}>{[k.objekt, k.bauteil || 'Bauteil offen'].filter(Boolean).join(' · ')}</span>
-                  <span className="muted small">{prep ? 'Datum und Zeit werden beim Start gesetzt' : `${checked} von ${TOTAL_PUNKTE} Punkten geprüft`}</span>
-                  {fotoText(k) && <span className="muted small">{fotoText(k)}</span>}
+                <button className="zeile-haupt" onClick={() => kontrolleOeffnen(k)}>
+                  <span className="zeile-titel">{[k.objekt, k.bauteil || 'Bauteil offen'].filter(Boolean).join(' · ')}</span>
+                  <span className="muted small">{prep ? 'vorbereitet' : `${fmtDatum(k.datum)} · ${checked} von ${TOTAL_PUNKTE} geprüft`}</span>
+                  <span className="muted" style={{ fontSize: 14 }}>{[k.bk, fotoText(k)].filter(Boolean).join(' · ')}</span>
                 </button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn btn-primary" style={{ height: 48, padding: '0 20px', fontSize: 16 }} onClick={() => open(k)}>
+                <div className="zeile-knoepfe">
+                  <button className="btn btn-secondary btn-48" style={{ padding: '0 16px' }} onClick={() => kontrolleOeffnen(k)}>
                     {prep ? 'Starten' : 'Öffnen'}
                   </button>
                   <button className="btn btn-secondary btn-sq" aria-label="Weitere Aktionen" onClick={() => setMenuFor(menuFor === k.id ? null : k.id)}>
@@ -251,53 +253,41 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
         {drafts.length === 0 && <div className="muted" style={{ padding: '16px 0' }}>Keine Entwürfe.</div>}
       </section>
 
-      <section style={{ display: 'flex', flexDirection: 'column' }}>
+      <section className="liste">
         <div className="section-head">
           <h3>Abgeschlossen</h3>
           <span className="muted small">{done.length}</span>
         </div>
-        {done.map((k) => {
+        {(alle ? done : done.slice(0, FERTIG_MAX)).map((k) => {
           const [txt, bg, fg] = ergebnisTag(k.ergebnis, k.massnahme);
           return (
             <div className="list-item" key={k.id}>
               <div className="list-item-row">
-                <button className="plain-btn" onClick={() => navigate({ name: 'kontrolle', id: k.id })} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                  <span className="muted" style={{ fontSize: 14 }}>
-                    {k.bk} · {fmtDatum(k.datum)}
-                  </span>
-                  <span style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.25 }}>{[projekt.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' · ')}</span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {k.status === 'ersetzt' ? (
-                      <span className="pill pill-badge" style={{ fontSize: 14 }}>
-                        frühere Fassung mit Unterschrift · ersetzt durch neuere
+                <button className="zeile-haupt" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                  <span className="zeile-titel">{[projekt.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' · ')}</span>
+                  {k.status === 'ersetzt' ? (
+                    <span className="muted small">frühere Fassung mit Unterschrift · ersetzt durch neuere</span>
+                  ) : (
+                    <span className="zeile-stand">
+                      <span className="pill" style={{ fontSize: 14, fontWeight: 500, background: bg, color: fg }}>
+                        {txt}
                       </span>
-                    ) : (
-                    <>
-                    <span className="pill" style={{ fontSize: 14, fontWeight: 500, background: bg, color: fg }}>
-                      {txt}
+                      <span className="muted small">{zuSenden(k) ? 'noch nicht gesendet' : 'übergeben ' + fmtTimestamp(k.sentAt).slice(0, 10)}</span>
                     </span>
-                    {zuSenden(k) ? (
-                      <span className="pill pill-warn" style={{ fontSize: 14 }}>
-                        zu senden
-                      </span>
-                    ) : (
-                      <span className="pill pill-badge" style={{ fontSize: 14 }}>
-                        übergeben {fmtTimestamp(k.sentAt)}
-                      </span>
-                    )}
-                    </>
-                    )}
-                  </div>
-                  {k.status === 'abgeschlossen' && fotoText(k) && <span className="muted small">{fotoText(k)}</span>}
+                  )}
+                  <span className="muted" style={{ fontSize: 14 }}>
+                    {[k.bk, fmtDatum(k.datum), k.status === 'abgeschlossen' && fotoText(k)].filter(Boolean).join(' · ')}
+                  </span>
                 </button>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
-                    PDF
-                  </button>
-                  {k.status === 'abgeschlossen' && (
-                    // Öffnet «Abschliessen und senden» mit allen Optionen (Fotos, später senden)
-                    <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
-                      {k.sentAt ? 'Nochmals senden' : 'Senden'}
+                <div className="zeile-knoepfe">
+                  {/* Ein Knopf für das Nächstliegende: noch senden, sonst ansehen. Alles Weitere im Menü ⋯ */}
+                  {k.status === 'abgeschlossen' && zuSenden(k) ? (
+                    <button className="btn btn-primary btn-48" style={{ padding: '0 16px' }} onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                      Senden
+                    </button>
+                  ) : (
+                    <button className="btn btn-secondary btn-48" style={{ padding: '0 16px' }} onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
+                      PDF
                     </button>
                   )}
                   <button className="btn btn-secondary btn-sq" aria-label="Weitere Aktionen" onClick={() => setMenuFor(menuFor === k.id ? null : k.id)}>
@@ -307,6 +297,16 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
               </div>
               {menuFor === k.id && (
                 <div className="list-menu" ref={insBild}>
+                  {k.status === 'abgeschlossen' &&
+                    (zuSenden(k) ? (
+                      <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
+                        PDF ansehen
+                      </button>
+                    ) : (
+                      <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+                        Nochmals senden
+                      </button>
+                    ))}
                   <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>
@@ -316,22 +316,19 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
             </div>
           );
         })}
+        {!alle && done.length > FERTIG_MAX && (
+          <button className="btn btn-ghost btn-48" style={{ alignSelf: 'flex-start', padding: '0 8px' }} onClick={() => setAlle(true)}>
+            Alle {done.length} anzeigen
+          </button>
+        )}
         {done.length === 0 && <div className="muted" style={{ padding: '16px 0' }}>Noch keine abgeschlossenen Protokolle.</div>}
       </section>
 
+        </>
+      )}
+
       {dialog && <KontrolleDialog projekt={projekt} mode={dialog} onClose={() => setDialog(null)} />}
     </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <span className="muted" style={{ fontSize: 13 }}>
-        {label}
-      </span>
-      <span style={{ fontSize: 18 }}>{value}</span>
-    </span>
   );
 }
 
@@ -340,7 +337,7 @@ function BigAction({ primary, icon, title, sub, onClick }: { primary?: boolean; 
     <button
       className={'btn ' + (primary ? 'btn-primary' : 'btn-secondary')}
       onClick={onClick}
-      style={{ minHeight: 80, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 4, padding: '0 22px', textAlign: 'left' }}
+      style={{ minHeight: 76, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 4, padding: '0 22px', textAlign: 'left' }}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 21 }}>
         <i className={'ph ' + icon} style={{ fontSize: 24, lineHeight: 1 }} aria-hidden />

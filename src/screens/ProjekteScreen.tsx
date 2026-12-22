@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, fotoGruppe, getSettings, updateSettings } from '../data/db';
-import { bkBasis, zuSenden as istZuSenden } from '../data/editor';
+import { TOTAL_PUNKTE } from '../data/catalog';
+import { bkBasis, geprueft, gesperrt, zuSenden as istZuSenden } from '../data/editor';
 import { exportProjekt, sicherungFaellig } from '../data/backup';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { fmtDatum, fmtTimestamp } from '../lib/format';
 import { abgelaufeneFotos, behaltenSetzen } from '../lib/fotos';
 import { shareOrDownload } from '../lib/share';
 import { sichern } from '../lib/sicherung';
+import { kontrolleOeffnen } from '../ui/oeffnen';
 import { navigate, type Route } from '../ui/route';
 import { useToast } from '../ui/Toast';
 import { useImport } from '../ui/useImport';
 import { NeuesProjektDialog } from './NeuesProjektDialog';
+
+/** So viele angefangene Kontrollen stehen auf der Startseite; alle stehen im Projekt */
+const OFFEN_MAX = 3;
 
 type Mode = null | 'edit' | 'sort' | 'del' | 'exp';
 
@@ -65,10 +70,47 @@ export function ProjekteScreen() {
   };
 
   // Abgeschlossen, aber noch nicht gesendet (z.B. auf der Baustelle «Später senden» gewählt)
+  const offen = kontrollen.filter((k) => !gesperrt(k)).sort((a, b) => b.updatedAt - a.updatedAt);
   const zuSenden = kontrollen.filter(istZuSenden).sort((a, b) => (a.closedAt ?? 0) - (b.closedAt ?? 0));
 
   return (
     <div className="content">
+      {/* Zuerst die Arbeit: was angefangen oder noch nicht gesendet ist, dann die Hinweise, dann alle Projekte */}
+      {offen.length > 0 && !mode && (
+        <section aria-label="Weiterarbeiten" className="liste">
+          <div className="section-head">
+            <h3>Weiterarbeiten</h3>
+            {offen.length > OFFEN_MAX && <span className="muted small">die letzten {OFFEN_MAX} von {offen.length}</span>}
+          </div>
+          {offen.slice(0, OFFEN_MAX).map((k) => (
+            <button key={k.id} className="zeile" onClick={() => kontrolleOeffnen(k)}>
+              <span className="zeile-text">
+                <span className="zeile-titel">{[k.objekt, k.bauteil || 'Bauteil offen'].filter(Boolean).join(' · ')}</span>
+                <span className="muted small">{[projekte.find((p) => p.id === k.projektId)?.name, k.status === 'vorbereitet' ? 'vorbereitet' : `${geprueft(k)} von ${TOTAL_PUNKTE} geprüft`].filter(Boolean).join(' · ')}</span>
+              </span>
+              <i className="ph ph-caret-right muted" style={{ fontSize: 22 }} aria-hidden />
+            </button>
+          ))}
+        </section>
+      )}
+      {zuSenden.length > 0 && !mode && (
+        <section aria-label="Zu senden" className="liste">
+          <div className="section-head">
+            <h3>Zu senden</h3>
+            <span className="muted small">{zuSenden.length}</span>
+          </div>
+          {zuSenden.map((k) => (
+            <button key={k.id} className="zeile" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
+              <span className="zeile-text">
+                <span className="zeile-titel">{[k.objekt, k.bauteil].filter(Boolean).join(' · ')}</span>
+                <span className="muted small">{[projekte.find((p) => p.id === k.projektId)?.name, 'abgeschlossen ' + fmtTimestamp(k.closedAt).slice(0, 10)].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="pill pill-warn">Senden</span>
+              <i className="ph ph-caret-right muted" style={{ fontSize: 22 }} aria-hidden />
+            </button>
+          ))}
+        </section>
+      )}
       {settings && !mode && <Einrichten s={settings} onSetup={importieren} />}
       {sicherungTage > 0 && !mode && (
         <section aria-label="Sicherung" className="panel" style={{ gap: 10 }}>
@@ -85,26 +127,6 @@ export function ProjekteScreen() {
         </section>
       )}
       {settings && !mode && <FotosAlt s={settings} kontrollen={kontrollen} />}
-      {zuSenden.length > 0 && !mode && (
-        <section aria-label="Zu senden" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div className="section-head">
-            <h3>Zu senden</h3>
-            <span className="muted small">{zuSenden.length}</span>
-          </div>
-          {zuSenden.map((k) => (
-            <button key={k.id} className="list-item zu-senden" onClick={() => navigate({ name: 'kontrolle', id: k.id })}>
-              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-                <span className="muted" style={{ fontSize: 14 }}>
-                  {[projekte.find((p) => p.id === k.projektId)?.name, k.bk, 'abgeschlossen ' + fmtTimestamp(k.closedAt)].filter(Boolean).join(' · ')}
-                </span>
-                <span style={{ fontSize: 19, fontWeight: 500 }}>{[k.objekt, k.bauteil].filter(Boolean).join(' · ')}</span>
-              </span>
-              <span className="pill pill-warn">Senden</span>
-              <i className="ph ph-caret-right muted" style={{ fontSize: 22 }} aria-hidden />
-            </button>
-          ))}
-        </section>
-      )}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -232,9 +254,9 @@ function FotosAlt({ s, kontrollen }: { s: Settings; kontrollen: Kontrolle[] }) {
 /** Erste Einrichtung: was für ein vollständiges Protokoll und das Senden noch fehlt. Verschwindet, wenn alles erledigt ist. */
 function Einrichten({ s, onSetup }: { s: Settings; onSetup: () => void }) {
   const schritte: [boolean, string, string, Route][] = [
-    [!!(s.name.trim() && s.firma.trim()), 'Name und Firma eintragen', 'Stehen im Kopf des Protokolls und bei «Kontrolle durch».', { name: 'einstellungen' }],
-    [!!s.hinweis.trim(), 'Haftungshinweis eintragen', 'Text eurer Firma am Schluss jedes Protokolls.', { name: 'einstellungen' }],
-    [!!s.kuerzel?.trim(), 'Kürzel in der Protokollnummer', 'Damit zwei Geräte nie die gleiche Nummer vergeben.', { name: 'einstellungen' }],
+    [!!s.name.trim(), 'Eigenen Namen eintragen', 'Steht im Protokoll bei «Kontrolle durch».', { name: 'einstellungen', bereich: 'profil' }],
+    [!!(s.firma.trim() && s.hinweis.trim()), 'Firma und Haftungshinweis eintragen', 'Stehen im Kopf und am Schluss jedes Protokolls.', { name: 'einstellungen', bereich: 'firma' }],
+    [!!s.kuerzel?.trim(), 'Kürzel in der Protokollnummer', 'Damit zwei Geräte nie die gleiche Nummer vergeben.', { name: 'einstellungen', bereich: 'profil' }],
     [!!s.unterschrift, 'Eigene Unterschrift speichern', 'Dann genügt beim Unterschreiben ein Tipp.', { name: 'einstellungen', unterschrift: true }],
     [!!s.email.trim(), 'Eigene Mail-Adresse eintragen', 'Dorthin sendest du die Protokolle.', { name: 'einstellungen', mail: true }],
   ];
@@ -248,18 +270,20 @@ function Einrichten({ s, onSetup }: { s: Settings; onSetup: () => void }) {
           noch {offen} von {schritte.length}
         </span>
       </div>
-      {schritte.map(([ok, titel, text, ziel]) => (
-        <button key={titel} className="setting-link" disabled={ok} onClick={() => navigate(ziel)} style={ok ? { opacity: 0.6 } : undefined}>
-          <i className={'ph ' + (ok ? 'ph-check-circle' : 'ph-circle')} style={{ fontSize: 24, color: ok ? 'var(--ok-ink)' : 'var(--muted)' }} aria-hidden />
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-            <span style={{ fontSize: 17, fontWeight: 500 }}>{titel}</span>
-            <span className="muted" style={{ fontSize: 14 }}>
-              {ok ? 'Erledigt' : text}
+      {/* Nur was noch fehlt: Erledigtes braucht keinen Platz */}
+      {schritte
+        .filter(([ok]) => !ok)
+        .map(([, titel, text, ziel]) => (
+          <button key={titel} className="setting-link" onClick={() => navigate(ziel)}>
+            <span className="zeile-text">
+              <span style={{ fontSize: 17, fontWeight: 500 }}>{titel}</span>
+              <span className="muted" style={{ fontSize: 14 }}>
+                {text}
+              </span>
             </span>
-          </span>
-          {!ok && <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />}
-        </button>
-      ))}
+            <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />
+          </button>
+        ))}
       <div style={{ display: 'flex', gap: '0 16px', flexWrap: 'wrap' }}>
         {/* Wer eine Setup-Datei der Firma erhalten hat, muss Firma, Logo und Haftungshinweis nicht von Hand eintragen */}
         {!s.firma.trim() && (
@@ -269,7 +293,7 @@ function Einrichten({ s, onSetup }: { s: Settings; onSetup: () => void }) {
           </button>
         )}
         <button className="btn btn-ghost btn-48" style={{ padding: '0 8px' }} onClick={() => updateSettings({ einrichtenAus: true })}>
-          Später, nicht mehr anzeigen
+          Nicht mehr anzeigen
         </button>
       </div>
     </section>

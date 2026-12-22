@@ -7,12 +7,12 @@ const browser = await chromium.launch({ ...(process.env.CHROMIUM ? { executableP
 const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
 const page = await ctx.newPage();
 const expect = (c, m) => { if (!c) throw new Error(m); };
-await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/einstellungen');
+await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 5');
+await page.getByRole('radio', { name: 'Haus 5' }).click();
 await page.locator('#nk-bt').fill('Wand');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 // Objekt wechseln → Polier folgt (sichtbar im Unterschrift-Screen)
@@ -45,5 +45,5 @@ for (const id of ['projekt', 'zeit', 'check', 'bem', 'erg']) expect((await page.
 console.log('✓ Titel ändern beim Baustein; feste Blöcke ohne Menü');
 await page.waitForTimeout(600);
 await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/projekt/p1');
-console.log('Liste:', await page.getByText(/Punkten geprüft/).first().innerText());
+console.log('Liste:', await page.getByText(/von 9 geprüft/).first().innerText());
 await browser.close();

@@ -128,7 +128,8 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             <span className="muted nur-gross foot-datei" style={{ flex: 1, minWidth: 0, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {dateiName(k, projekt)}
             </span>
-            <button className="btn btn-primary" onClick={() => goBack({ name: 'projekt', id: k.projektId })} style={{ height: 56, padding: '0 20px', fontSize: 18 }}>
+            {/* Zweitrangig: die Hauptaktion auf diesem Screen ist «Senden» */}
+            <button className="btn btn-secondary" onClick={() => goBack({ name: 'projekt', id: k.projektId })} style={{ height: 56, padding: '0 20px', fontSize: 18 }}>
               Zum Projekt
             </button>
           </>
@@ -152,15 +153,15 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             </span>
             {/* Der nächste Schritt als Hauptknopf; im Blatt bleiben die Knöpfe für die Wahl zwischen hinterlegt und von Hand */}
             {!k.ing ? (
-              <button className="btn btn-primary" onClick={ingHinterlegt ?? ingUnterschreiben} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              <button className="btn btn-primary" onClick={ingHinterlegt ?? ingUnterschreiben} style={{ height: 56, minWidth: 200, padding: '0 20px', fontSize: 18 }}>
                 {ingHinterlegt ? 'Meine Unterschrift einsetzen' : 'Ich unterschreibe'}
               </button>
             ) : !k.unt?.status ? (
-              <button className="btn btn-primary" onClick={untUnterschreiben} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              <button className="btn btn-primary" onClick={untUnterschreiben} style={{ height: 56, minWidth: 200, padding: '0 20px', fontSize: 18 }}>
                 Polier unterschreibt
               </button>
             ) : (
-              <button className="btn btn-primary" onClick={() => setBis(k.bis ?? (heute ? clock() : ''))} style={{ height: 56, minWidth: 200, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+              <button className="btn btn-primary" onClick={() => setBis(k.bis ?? (heute ? clock() : ''))} style={{ height: 56, minWidth: 200, padding: '0 20px', fontSize: 18 }}>
                 Abschliessen
               </button>
             )}
@@ -178,7 +179,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             {revOf(k.bk) + 1}»).
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" disabled={busy} onClick={zurBearbeitung} style={{ height: 56, justifyContent: 'flex-start', padding: '0 20px', fontSize: 17 }}>
+            <button className="btn btn-primary" disabled={busy} onClick={zurBearbeitung} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
               Speichern und bearbeiten
             </button>
             <button className="btn btn-secondary" onClick={() => setRevFrage(false)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
@@ -207,7 +208,7 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
             )}
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" disabled={busy} onClick={finalize} style={{ height: 56, minWidth: 220, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            <button className="btn btn-primary" disabled={busy} onClick={finalize} style={{ height: 56, minWidth: 220, padding: '0 20px', fontSize: 18 }}>
               {endeVorBeginn(k.von, bis) ? 'Trotzdem abschliessen' : 'Abschliessen'}
             </button>
             <button className="btn btn-secondary" onClick={() => setBis(null)} style={{ height: 56, padding: '0 20px', fontSize: 17 }}>
@@ -350,11 +351,9 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
       <div style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr)', gap: 16, alignItems: 'center' }}>
         <span className="versand-ok">✓</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: 22, fontWeight: 500 }}>
+          <span style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.25 }}>{[projekt?.objOn && k.objekt, k.bauteil].filter(Boolean).join(' · ')}</span>
+          <span className="muted" style={{ fontSize: 15 }}>
             {k.bk} · abgeschlossen {fmtTimestamp(k.closedAt)}
-          </span>
-          <span className="muted" style={{ fontSize: 15, wordBreak: 'break-all' }}>
-            {dateiName(k, projekt)} · schreibgeschützt
           </span>
           {/* Nach dem Senden bleibt die Ansicht gleich (nochmals senden, Fotos separat, später senden); nur dieser Vermerk kommt dazu */}
           {k.sentAt && (
@@ -371,7 +370,8 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
         </div>
       </div>
 
-      <div className="auswahl" role="group" aria-label="Was mitgeht">
+      {/* Ohne Fotos gibt es nichts auszuwählen: es geht das Protokoll */}
+      <div className="auswahl" role="group" aria-label="Was mitgeht" hidden={!alle.length && !zuGross}>
         <label className="auswahl-zeile">
           <input type="checkbox" checked={mitPdf} onChange={(e) => setMitPdf(e.target.checked)} />
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -450,20 +450,21 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
               <i className="ph ph-paper-plane-tilt" aria-hidden />
               {teile > 1 ? `Senden · Teil ${teil + 1} von ${teile}` : 'Senden'}
             </span>
-            <span style={{ fontSize: 15, fontWeight: 400 }}>Mail-App wählen, Adresse einfügen</span>
+            <span style={{ fontSize: 15, fontWeight: 400 }}>{pdf && !alle.length ? `Protokoll als PDF, ${mb(pdf.size)}` : 'Mail-App wählen, Adresse einfügen'}</span>
           </button>
           <button className="btn btn-secondary versand-btn" disabled={busy} onClick={spaeter}>
             <span className="versand-btn-title">
               <i className="ph ph-clock" aria-hidden />
               Später senden
             </span>
-            <span style={{ fontSize: 15, fontWeight: 400 }}>In der App ablegen, mit den Fotos</span>
+            <span style={{ fontSize: 15, fontWeight: 400 }}>Bleibt auf der Startseite unter «Zu senden»</span>
           </button>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
-          «Senden» öffnet das Teilen-Menü des Geräts. Dort die Mail-App wählen (oder z.B. OneDrive){settings.email ? ', im Feld «An» lange tippen und «Einfügen» wählen: deine Adresse ist dann kopiert' : ''}. «Später senden»
-          behält das Protokoll in der App; es steht auf der Startseite unter «Zu senden».
-        </p>
+        {settings.email && (
+          <p className="muted" style={{ margin: 0, fontSize: 15, maxWidth: '70ch' }}>
+            Deine Adresse wird dabei kopiert: im Mail bei «An» lange tippen und «Einfügen» wählen.
+          </p>
+        )}
         {!settings.mailTestAt && (
           <button className="btn btn-ghost btn-48" style={{ alignSelf: 'flex-start', padding: '0 8px' }} onClick={() => navigate({ name: 'einstellungen', mail: true })}>
             {settings.email ? 'Zum ersten Mal? Anleitung «Mail an mich einrichten»' : 'Eigene Mail-Adresse hinterlegen'}

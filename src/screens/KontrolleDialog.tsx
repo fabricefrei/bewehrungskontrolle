@@ -14,6 +14,8 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
   const [bauteil, setBauteil] = useState('');
   const [plan, setPlan] = useState('');
 
+  const objekte = projekt.objekte.filter((x) => x.name);
+  const kacheln = objekte.length <= 6;
   const [busy, setBusy] = useState(false);
   const polier = polierOf({ objekt }, projekt);
   const untTxt = (projekt.unt ? 'Unternehmer ' + projekt.unt : 'Kein Unternehmer erfasst') + (polier ? ' · Polier ' + polier : '');
@@ -50,21 +52,40 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
         <div className="dialog-title" id="nk-title">
           {mode === 'start' ? 'Neue Kontrolle' : 'Kontrolle vorbereiten'}
         </div>
-        <span className="muted small">{mode === 'start' ? projekt.name : projekt.name + ' · wird als Entwurf abgelegt. Datum und Zeit setzt die App beim Start.'}</span>
+        <span className="muted small">{projekt.name + (mode === 'start' ? '' : ' · Datum und Zeit setzt die App beim Start')}</span>
       </div>
       {projekt.objOn && (
         <div className="field">
+          {/* Wenige Objekte stehen als Knöpfe da (ein Tipp statt drei), viele in einer Auswahlliste */}
+          {kacheln ? (
+            <>
+              <span className="field-label" id="nk-obj-label">
+                Objekt
+              </span>
+              <div className="objekte" role="radiogroup" aria-labelledby="nk-obj-label">
+                {objekte.map((x) => (
+                  <button key={x.name} type="button" role="radio" aria-checked={objekt === x.name} className="objekt" onClick={() => setObjekt(x.name)}>
+                    <span style={{ fontSize: 17, fontWeight: 500 }}>{x.name}</span>
+                    <span className="muted" style={{ fontSize: 14 }}>
+                      {x.polier || 'Polier offen'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+          <>
           <label htmlFor="nk-obj">Objekt</label>
           <select id="nk-obj" className="input big" value={objekt} onChange={(e) => setObjekt(e.target.value)}>
             <option value="">Objekt wählen</option>
-            {projekt.objekte
-              .filter((x) => x.name)
-              .map((x) => (
+            {objekte.map((x) => (
               <option key={x.name} value={x.name}>
                 {x.name} · Polier {x.polier || 'offen'}
               </option>
             ))}
           </select>
+          </>
+          )}
         </div>
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
@@ -79,8 +100,8 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
           </div>
         )}
       </div>
-      <span className="muted small">{untTxt}</span>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      {!projekt.objOn && <span className="muted small">{untTxt}</span>}
+      <div className="dialog-knoepfe">
         <button className="btn btn-primary btn-big" style={{ minWidth: 240 }} disabled={busy} onClick={submit}>
           {mode === 'start' ? 'Kontrolle starten' : 'Als Entwurf ablegen'}
         </button>
@@ -88,7 +109,6 @@ export function KontrolleDialog({ projekt, mode, onClose }: { projekt: Projekt; 
           Abbrechen
         </button>
       </div>
-      {mode === 'start' && <div className="muted" style={{ fontSize: 14 }}>Datum und Startzeit werden beim Start gesetzt.</div>}
     </Dialog>
   );
 }
