@@ -63,11 +63,24 @@ const dialoge: DialogEintrag[] = [];
 let dialogNr = 0;
 let abbau: number | undefined; // geplantes Entfernen des Eintrags, nachdem ein Dialog über einen Knopf geschlossen wurde
 let nachZurueck: (() => void) | null = null;
+// Ein Schritt zurück ist ausgelöst, aber noch nicht angekommen (history.go wirkt verzögert). In dieser Zeit darf kein
+// zweiter ausgelöst werden, sonst landet man einen Screen zu weit hinten.
+let unterwegs: number | undefined;
+const angekommen = () => {
+  window.clearTimeout(unterwegs);
+  unterwegs = undefined;
+};
+function gehe(schritte: number) {
+  window.clearTimeout(unterwegs);
+  unterwegs = window.setTimeout(angekommen, 2000); // Auffangnetz, falls kein popstate kommt
+  history.go(schritte);
+}
 
 /** Liegt zuoberst im Verlauf der Eintrag eines Dialogs? */
 const dialogOben = () => history.state?.dialog != null;
 
 window.addEventListener('popstate', () => {
+  angekommen();
   const weiter = nachZurueck;
   if (weiter) {
     nachZurueck = null;
@@ -95,7 +108,7 @@ function dialogSchliessen(d: DialogEintrag) {
   // Erst nach einem allfälligen Screen-Wechsel im gleichen Zug: dieser übernimmt den Eintrag des Dialogs
   abbau = window.setTimeout(() => {
     abbau = undefined;
-    if (history.state?.dialog === d.id) history.back();
+    if (unterwegs == null && history.state?.dialog === d.id) gehe(-1);
   });
 }
 
@@ -121,9 +134,10 @@ export function useZurueckTaste(offen: boolean, onZurueck: () => void): () => vo
 
 export function navigate(r: Route, replace = false) {
   // Der Eintrag eines Dialogs liegt über dem Screen: zum Ersetzen des Screens zuerst dorthin zurück
-  if (replace && dialogOben()) {
-    nachZurueck = () => navigate(r, true);
-    return history.back();
+  if (unterwegs != null || (replace && dialogOben())) {
+    nachZurueck = () => navigate(r, replace);
+    if (unterwegs == null) gehe(-1);
+    return;
   }
   const h = href(r);
   const spur = spurJetzt();
@@ -137,15 +151,19 @@ export function navigate(r: Route, replace = false) {
 
 /** Zurück zum letzten Vorkommen von «ziel» im Verlauf der App, sonst gezielt dorthin (ersetzt den aktuellen Eintrag) */
 export function goBack(ziel: Route) {
+  if (unterwegs != null) {
+    nachZurueck = () => goBack(ziel);
+    return;
+  }
   const spur = spurJetzt();
   const i = spur.length > 1 ? spur.lastIndexOf(href(ziel), spur.length - 2) : -1;
-  if (history.state?.app && i >= 0) history.go(i - (spur.length - 1) - (dialogOben() ? 1 : 0));
+  if (history.state?.app && i >= 0) gehe(i - (spur.length - 1) - (dialogOben() ? 1 : 0));
   else navigate(ziel, true);
 }
 
 /** Einen Schritt zurück (dorthin, woher man kam); ohne Verlauf der App gezielt zu «sonst» */
 export function zurueck(sonst: Route) {
-  if (history.state?.app && spurJetzt().length > 1) history.go(dialogOben() ? -2 : -1);
+  if (history.state?.app && spurJetzt().length > 1) gehe(dialogOben() ? -2 : -1);
   else navigate(sonst, true);
 }
 
