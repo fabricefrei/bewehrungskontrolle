@@ -22,6 +22,9 @@ export interface Projekt {
   createdAt: number;
 }
 
+/** Projektangaben, die im Protokoll stehen. Ab der Unterschrift des Poliers festgehalten (Kontrolle.abschluss.projekt). */
+export type ProjektStand = Pick<Projekt, 'name' | 'nr' | 'kurz' | 'unt' | 'planOn' | 'objOn'>;
+
 /** ersetzt: unterschriebene Fassung, die nach dem Zurückgehen in die Bearbeitung durch eine Revision ersetzt wurde */
 export type KontrollStatus = 'vorbereitet' | 'entwurf' | 'abgeschlossen' | 'ersetzt';
 export type PunktStatus = 'ok' | 'm' | 'nr'; // i.O. / Mangel / nicht relevant
@@ -137,14 +140,15 @@ export interface Kontrolle {
   bausteine?: Record<string, Baustein>; // Inhalte der eingefügten Bausteine, nach Block-ID
   ing?: Unterschrift;
   unt?: Unterschrift;
-  sentAt?: number;
+  sentAt?: number; // über das Teilen-Menü an eine App übergeben (ob die Mail abging, erfährt die App nicht)
   spaeter?: boolean; // «Später senden» gewählt: steht unter «Zu senden», bis wieder gesendet wird
   closedAt?: number;
   revVon?: string; // ID des abgeschlossenen Protokolls, das mit dieser Revision korrigiert wird
+  ersetztDurch?: string; // Status «ersetzt»: Protokollnummer der Revision, die diese Fassung ersetzt
   fotoGruppe?: string; // Schlüssel der Fotos (FotoDatei.gruppe); fehlt er, gilt die eigene ID
   fotosBehalten?: boolean; // gesicherte Fotos nicht automatisch löschen
-  /** Firmenangaben beim Abschliessen eingefroren, damit das PDF später gleich bleibt */
-  abschluss?: { firma: string; adresse: string; hinweis: string; logo?: string };
+  /** Firmen- und Projektangaben, festgehalten ab der Unterschrift des Poliers (spätestens beim Abschliessen), damit das PDF später gleich bleibt */
+  abschluss?: { firma: string; adresse: string; hinweis: string; logo?: string; projekt?: ProjektStand };
   createdAt: number;
   updatedAt: number;
 }
@@ -153,7 +157,7 @@ export interface Settings {
   id: 'settings';
   name: string;
   funktion: string;
-  kuerzel: string;
+  kuerzel: string; // Kürzel des Geräts in der Protokollnummer, z.B. P1002-BK-MS-001; leer = ohne
   email: string;
   firma: string;
   adresse: string;
@@ -164,6 +168,7 @@ export interface Settings {
   unterschrift?: string; // hinterlegte Unterschrift des Ingenieurs (PNG als Data-URL)
   maengel: Record<string, string[]>; // häufige Mängel pro Prüfpunkt
   lastBackup?: number;
+  backupSpaeter?: number; // Erinnerung an die Sicherung bis zu diesem Zeitpunkt ausgeblendet
   fotoFrist?: number; // gesicherte Fotos nach so vielen Tagen löschen; 0 = nie (Standard 30)
   mailGrenzeMb?: number; // Warnung, wenn der Versand grösser ist (Standard 15)
   einrichtenAus?: boolean; // Liste «Einrichten» auf der Startseite ausgeblendet

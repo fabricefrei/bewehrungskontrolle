@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { db, uid } from '../data/db';
 import { navigate } from '../ui/route';
 import { useToast } from '../ui/Toast';
+import { Dialog } from '../ui/Dialog';
 import { ObjektEditor, cleanObjekte, type ObjektConfig } from './ObjektEditor';
 
 const FIELDS: [keyof Base, string, string][] = [
@@ -21,6 +22,8 @@ export function NeuesProjektDialog({ onClose, nextSort }: { onClose: () => void;
   const toast = useToast();
   const [base, setBase] = useState<Base>({ name: '', nr: '', unt: '', kurz: '' });
   const [cfg, setCfg] = useState<ObjektConfig>({ planOn: true, objOn: false, objekte: [{ name: '', polier: '' }] });
+
+  const geaendert = Object.values(base).some((v) => v.trim()) || cfg.objOn || !cfg.planOn || cfg.objekte.some((o) => o.name.trim() || o.polier.trim());
 
   const create = async () => {
     if (!base.name.trim()) return toast('Projektname fehlt');
@@ -43,27 +46,25 @@ export function NeuesProjektDialog({ onClose, nextSort }: { onClose: () => void;
   };
 
   return (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="np-title">
-        <div className="dialog-title" id="np-title">
-          Neues Projekt
-        </div>
-        {FIELDS.map(([k, label, ph]) => (
-          <div className="field" key={k}>
-            <label htmlFor={'np-' + k}>{label}</label>
-            <input id={'np-' + k} className="input big" value={base[k]} placeholder={ph} onChange={(e) => setBase({ ...base, [k]: e.target.value })} />
-          </div>
-        ))}
-        <ObjektEditor value={cfg} onChange={(p) => setCfg({ ...cfg, ...p })} />
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary btn-big" style={{ minWidth: 220 }} onClick={create}>
-            Projekt anlegen
-          </button>
-          <button className="btn btn-secondary btn-big" onClick={onClose}>
-            Abbrechen
-          </button>
-        </div>
+    <Dialog titelId="np-title" onClose={onClose} eingaben={geaendert}>
+      <div className="dialog-title" id="np-title">
+        Neues Projekt
       </div>
-    </div>
+      {FIELDS.map(([k, label, ph]) => (
+        <div className="field" key={k}>
+          <label htmlFor={'np-' + k}>{label}</label>
+          <input id={'np-' + k} className="input big" value={base[k]} placeholder={ph} onChange={(e) => setBase({ ...base, [k]: e.target.value })} />
+        </div>
+      ))}
+      <ObjektEditor value={cfg} onChange={(p) => setCfg({ ...cfg, ...p })} />
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary btn-big" style={{ minWidth: 220 }} onClick={create}>
+          Projekt anlegen
+        </button>
+        <button className="btn btn-secondary btn-big" onClick={onClose}>
+          Abbrechen
+        </button>
+      </div>
+    </Dialog>
   );
 }

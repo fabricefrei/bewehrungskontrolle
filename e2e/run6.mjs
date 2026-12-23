@@ -75,7 +75,7 @@ await page.getByRole('button', { name: 'Abschliessen', exact: true }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abschliessen' }).click();
 await page.getByRole('button', { name: /^Senden/ }).click();
 await page.waitForFunction(() => window.__shares.length === 1);
-await page.getByText(/Gesendet \d/).waitFor();
+await page.getByText(/An eine App übergeben \d/).waitFor();
 await noHScroll(390);
 await page.screenshot({ path: out + '/handy2/22-gesendet.png' });
 step('Abschliessen und Senden am Handy');

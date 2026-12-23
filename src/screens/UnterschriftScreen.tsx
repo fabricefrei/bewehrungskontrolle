@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { db, updateSettings } from '../data/db';
-import { polierOf } from '../data/editor';
+import { eigeneKontrolle, polierOf, projektStand } from '../data/editor';
 import type { Kontrolle, Projekt, Settings, Unterschrift } from '../data/model';
 import { alsPng } from '../lib/signatur';
 import { fmtDatum, todayIso } from '../lib/format';
 import { SignaturPad, type SignaturPadApi } from '../ui/SignaturPad';
 import { goBack, zurueck as schrittZurueck } from '../ui/route';
 import { useToast } from '../ui/Toast';
+import { LANGSAM, langsamMelden } from '../ui/status';
+import { firmaAktuell } from '../pdf';
 
 // Unterschreiben auf dem Tablet. Vorlage: Screen «unterschreiben» im Prototyp.
 //  - wer 'ing': Kontrolle durch (Ingenieur, ohne Vertretung: der Name steht schon in «Kontrolliert durch»),
@@ -28,14 +30,19 @@ export function UnterschriftScreen(props: Props) {
   // «Vertreten durch» nur beim Polier; ohne erfassten Polier ist es nötig
   const [vertr, setVertr] = useState(wer === 'unt' && (!!k?.unt?.vertreter || !polier));
   const [vertrName, setVertrName] = useState(k?.unt?.vertreter ?? '');
-  const [alsHinterlegt, setAlsHinterlegt] = useState(!settings.unterschrift);
+  // Als eigene Unterschrift speichern nur, wenn unter «Kontrolliert durch» der eigene Name steht
+  const eigene = !!k && eigeneKontrolle(k, settings);
+  const [alsHinterlegt, setAlsHinterlegt] = useState(!settings.unterschrift && eigene);
 
   // Hinterlegen ist aus den Einstellungen und aus der Durchsicht erreichbar: zurück dorthin, woher man kam
   const zurueck = () => (k ? goBack({ name: 'kontrolle', id: k.id, view: 'durchsicht' }) : schrittZurueck({ name: 'einstellungen' }));
   const vertreter = wer === 'unt' && vertr && vertrName.trim() ? vertrName.trim() : undefined;
   const untName = polier || undefined;
 
-  const speichereUnt = (u: Unterschrift) => db.kontrollen.update(k!.id, { unt: u, updatedAt: Date.now() });
+  const speichere = (patch: Partial<Kontrolle>) => langsamMelden(db.kontrollen.update(k!.id, { ...patch, updatedAt: Date.now() }), () => toast(LANGSAM));
+  // Was der Polier unterschreibt, bleibt so: Projekt- und Firmenangaben werden mit der Unterschrift festgehalten
+  const speichereUnt = (u: Unterschrift) =>
+    speichere({ unt: u, abschluss: u.status === 'signed' ? { ...firmaAktuell(p, settings), ...(p ? { projekt: projektStand(p) } : {}) } : undefined });
 
   const bestaetigen = async () => {
     const img = alsPng(pad.current?.striche() ?? []);
@@ -44,7 +51,7 @@ export function UnterschriftScreen(props: Props) {
       await updateSettings({ unterschrift: img });
       toast('Unterschrift hinterlegt');
     } else if (wer === 'ing') {
-      await db.kontrollen.update(k!.id, { ing: { img, name: k!.kontrolleur, at: Date.now(), status: 'signed' }, updatedAt: Date.now() });
+      await speichere({ ing: { img, name: k!.kontrolleur, at: Date.now(), status: 'signed' } });
       if (alsHinterlegt) await updateSettings({ unterschrift: img });
     } else {
       if (vertr && !vertreter) return toast('Name der Vertretung fehlt');
@@ -91,7 +98,7 @@ export function UnterschriftScreen(props: Props) {
             {vertr && <input className="input ed-input" style={{ width: 300, maxWidth: '100%' }} aria-label="Name der Vertretung" placeholder="Name der Vertretung" autoFocus value={vertrName} onChange={(e) => setVertrName(e.target.value)} />}
           </div>
         )}
-        {wer === 'ing' && !settings.unterschrift && (
+        {wer === 'ing' && !settings.unterschrift && eigene && (
           <button role="checkbox" aria-checked={alsHinterlegt} className="checkbox" onClick={() => setAlsHinterlegt(!alsHinterlegt)}>
             <span className="checkbox-box">{alsHinterlegt && <i className="ph ph-check" aria-hidden />}</span>
             Auch als hinterlegte Unterschrift speichern

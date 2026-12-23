@@ -1,11 +1,11 @@
 // Inhalte der Editor-Blöcke (Projektdaten, Datum/Zeit, Checkliste, Bemerkungen, Beurteilung) und der Bausteine.
 // Vorlage: Screen «editor» im Prototyp. Hinweistext, Visum und Ablage gibt es nur in Vorschau und PDF.
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { GRUPPEN, MASSNAHMEN, WETTER } from '../../data/catalog';
-import { anmerkungenOf, betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, zeileVoll } from '../../data/editor';
+import { anmerkungenOf, betonDatumOf, gespiegelt, hatMangel, kontrolleurDefault, nachgetragen, naechsterArbeitstag, widerspruch, zeileVoll } from '../../data/editor';
 import { uid } from '../../data/db';
-import type { AnmerkungsZeile, Baustein, BemerkungsZeile, Ergebnis, Kontrolle, Massnahme, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
+import type { AnmerkungsZeile, Baustein, BemerkungsZeile, Ergebnis, Kontrolle, Projekt, PunktStatus, Settings, Wetter } from '../../data/model';
 import { NEUE_HOEHE } from '../../lib/zeichnung';
 import { Zeichenfeld } from '../../ui/Zeichenfeld';
 import { fmtDatum } from '../../lib/format';
@@ -197,6 +197,7 @@ export function ZeitBlock({ k, upd }: BlockProps) {
               {temp != null ? temp + '°' : '–'}
             </div>
             <input type="range" min={-10} max={40} step={1} value={temp ?? 10} aria-label="Temperatur in °C" onChange={(e) => upd({ temp: +e.target.value })} />
+            <TempGriff onWert={(t) => upd({ temp: t })} />
           </div>
           <div className="temp-scale muted">
             {[-10, 0, 10, 20, 30, 40].map((n) => (
@@ -211,6 +212,46 @@ export function ZeitBlock({ k, upd }: BlockProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Bedienfläche über dem Regler. Der Schieberegler des Browsers springt schon beim Berühren: wer über ihn hinweg scrollte, setzte eine Temperatur.
+ * Hier zählt erst ein Tipp oder waagrechtes Ziehen; beim senkrechten Wischen übernimmt der Browser das Scrollen (pointercancel).
+ */
+function TempGriff({ onWert }: { onWert: (t: number) => void }) {
+  const zug = useRef<{ x: number; y: number; aktiv: boolean } | null>(null);
+  const setze = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    // Links und rechts ragt die Fläche je 26 px über die Skala hinaus
+    const anteil = (e.clientX - r.left - 26) / (r.width - 52);
+    onWert(Math.round(-10 + Math.max(0, Math.min(1, anteil)) * 50));
+  };
+  return (
+    <div
+      className="temp-griff"
+      onPointerDown={(e) => {
+        zug.current = { x: e.clientX, y: e.clientY, aktiv: false };
+      }}
+      onPointerMove={(e) => {
+        const z = zug.current;
+        if (!z) return;
+        const dx = Math.abs(e.clientX - z.x);
+        if (!z.aktiv && dx > 6 && dx > Math.abs(e.clientY - z.y)) {
+          z.aktiv = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        if (z.aktiv) setze(e);
+      }}
+      onPointerUp={(e) => {
+        const z = zug.current;
+        zug.current = null;
+        if (z && (z.aktiv || Math.abs(e.clientY - z.y) < 6)) setze(e);
+      }}
+      onPointerCancel={() => {
+        zug.current = null;
+      }}
+    />
   );
 }
 
@@ -431,13 +472,23 @@ const ERG: { id: Ergebnis; short: string; c: string; tint: string }[] = [
 
 export function ErgBlock({ k, upd }: BlockProps) {
   // Ein Tipp auf die gewählte Beurteilung hebt sie auf. Ist sie nur ein Vorschlag aus der Checkliste, bestätigt der Tipp sie.
-  const pick = (id: Ergebnis) =>
-    upd((cur) => (cur.ergebnis === id && !cur.ergebnisAuto ? { ergebnis: undefined } : { ergebnis: id, ergebnisAuto: undefined, ...(id === 'orange' && !cur.massnahme ? { massnahme: 'beheben' as Massnahme } : {}) }));
+  // Die Massnahme wählt man bewusst: sie wird nie vorausgewählt.
+  const pick = (id: Ergebnis) => upd((cur) => (cur.ergebnis === id && !cur.ergebnisAuto ? { ergebnis: undefined } : { ergebnis: id, ergebnisAuto: undefined }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {k.ergebnisAuto && (
         <div className="muted" style={{ fontSize: 15 }}>
           Vorschlag aus der Checkliste{hatMangel(k) ? ' (Anmerkungen vorhanden)' : ' (alles i.O.)'}. Bei Bedarf ändern{k.ergebnis === 'orange' && !k.massnahme ? '; die Massnahme bitte wählen' : ''}.
+        </div>
+      )}
+      {widerspruch(k) && (
+        <div role="status" style={{ fontSize: 15, color: 'var(--warn-ink)' }}>
+          Die Checkliste enthält Anmerkungen. Stimmt «i.O.» trotzdem?
+        </div>
+      )}
+      {!k.ergebnisAuto && k.ergebnis === 'orange' && !k.massnahme && (
+        <div role="status" style={{ fontSize: 15, color: 'var(--warn-ink)' }}>
+          Bitte noch die Massnahme wählen.
         </div>
       )}
       <div className="erg" role="radiogroup" aria-label="Kontrollbeurteilung">

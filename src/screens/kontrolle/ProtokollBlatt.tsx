@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { MASSNAHMEN, VERTEILER, WETTER } from '../../data/catalog';
 import { extrasFuer, skizzenFuer } from '../../pdf';
 import type { PdfExtra } from '../../pdf/protokoll';
-import { bemerkungsTeile, betonDatumOf, dateiName, gesperrt, gespiegelt, ingUnterzeichner, nachgetragen, untUnterzeichner } from '../../data/editor';
+import { bemerkungsTeile, betonDatumOf, dateiName, gespiegelt, ingUnterzeichner, kennzeichen, nachgetragen, untUnterzeichner } from '../../data/editor';
 import type { Kontrolle, Projekt, Settings } from '../../data/model';
 import { fmtDatum, fmtTimestamp } from '../../lib/format';
 
@@ -42,7 +42,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
     ...k.zeilen.filter((z) => z.pos.trim() || z.text.trim() || skizzen[z.id]).map((z) => ({ pos: z.pos, teile: [{ id: z.id, text: z.text, punkt: false }] })),
   ];
   const massn = MASSNAHMEN.find((m) => m.id === k.massnahme);
-  const entwurf = !gesperrt(k);
+  const marke = kennzeichen(k);
   // Bilder der Skizzen werden aus den Strichen erzeugt; nur neu rechnen, wenn sich die Bausteine ändern
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extras = useMemo(() => extrasFuer(k), [k.bausteine, k.bloecke]);
@@ -67,7 +67,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
     <div className="blatt-wrap">
       <article className="blatt" aria-label="Protokoll">
         <div className="bl-kopf">
-          {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma || 'Firma'}</span>}
+          {settings.logo ? <img className="bl-logo" src={settings.logo} alt={settings.firma || 'Logo'} /> : <span className="bl-firma">{settings.firma}</span>}
           <span className="bl-adresse">
             {settings.firma}
             {settings.adresse && <br />}
@@ -77,7 +77,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
         <div className="bl-titel">
           <span>Formular Baukontrolle Bauingenieur</span>
           <span style={{ display: 'flex', alignItems: 'center', gap: '0.6em' }}>
-            {entwurf && <span className="bl-entwurf">ENTWURF</span>}
+            {marke && <span className="bl-entwurf">{marke}</span>}
             <span>{k.bk}</span>
           </span>
         </div>
@@ -150,7 +150,7 @@ export function ProtokollBlatt({ k, p, settings, sign }: { k: Kontrolle; p?: Pro
           </div>
         </div>
 
-        <p className="bl-hinweis">{settings.hinweis}</p>
+        {settings.hinweis && <p className="bl-hinweis">{settings.hinweis}</p>}
 
         <table className="bl-table bl-visum">
           <tbody>

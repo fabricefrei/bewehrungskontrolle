@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_PUNKTE } from './catalog';
-import { anmerkungenOf, bausteinEinfuegen, bausteinVoll, bemerkungsTeile, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, dateiStamm, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg, polierOf, polierUnterschrieben, beurteilungVorschlag, mitVorschlag } from './editor';
+import { anmerkungenOf, bausteinEinfuegen, bausteinVoll, bemerkungsTeile, bemSummary, ingUnterzeichner, alleOk, betonDatumOf, dateiName, dateiStamm, untUnterzeichner, visaAnzahl, blockStand, bloeckeOf, geprueft, gespiegelt, nachgetragen, naechsterArbeitstag, offenePunkte, toCfg, polierOf, polierUnterschrieben, beurteilungVorschlag, mitVorschlag, eigeneKontrolle, endeVorBeginn, kennzeichen, projektFuer, projektStand } from './editor';
 import type { Kontrolle, Projekt } from './model';
 
 const k0 = (patch: Partial<Kontrolle> = {}): Kontrolle => ({
@@ -92,6 +92,46 @@ describe('Stand und offene Punkte', () => {
   it('ist leer, wenn alles erfasst ist', () => {
     const k = k0({ objekt: 'Haus 1', ergebnis: 'orange', massnahme: 'foto' });
     expect(offenePunkte({ ...k, ...alleOk(k) }, p0)).toEqual([]);
+  });
+});
+
+describe('Prüfbericht vom 22.12.2026', () => {
+  it('meldet «i.O.» trotz Anmerkungen und zeigt die Beurteilung erst mit Massnahme als vollständig', () => {
+    const k = k0({ objekt: 'Haus 1', ergebnis: 'gruen', punkte: { u1: 'm' } });
+    const voll = { ...k, ...alleOk(k) };
+    expect(offenePunkte(voll, p0).map((x) => x.text)).toEqual(['Beurteilung «i.O.», aber die Checkliste enthält Anmerkungen']);
+    const erg = { id: 'erg', typ: 'erg' } as const;
+    expect(blockStand(erg, voll)).toBe('teil');
+    expect(blockStand(erg, k0({ ergebnis: 'orange' }))).toBe('teil');
+    expect(blockStand(erg, k0({ ergebnis: 'orange', massnahme: 'foto' }))).toBe('voll');
+    expect(blockStand(erg, k0({ ergebnis: 'gruen' }))).toBe('voll');
+  });
+  it('setzt die gespeicherte Unterschrift nur beim eigenen Namen ein', () => {
+    const s = { name: 'M. Steiner' };
+    expect(eigeneKontrolle({ kontrolleur: 'M. Steiner, Projektleiter' }, s)).toBe(true);
+    expect(eigeneKontrolle({ kontrolleur: ' m.  steiner' }, s)).toBe(true);
+    expect(eigeneKontrolle({ kontrolleur: 'A. Andere' }, s)).toBe(false);
+    expect(eigeneKontrolle({ kontrolleur: 'M. Steinerberg' }, s)).toBe(false);
+    expect(eigeneKontrolle({ kontrolleur: 'A. Andere' }, { name: '' })).toBe(false);
+    expect(eigeneKontrolle({ kontrolleur: '' }, s)).toBe(true);
+  });
+  it('zeigt festgehaltene Projektangaben auch nach einer Änderung im Projekt', () => {
+    const k = k0({ abschluss: { firma: '', adresse: '', hinweis: '', projekt: projektStand(p0) } });
+    const neu = { ...p0, name: 'Anders', unt: 'GANZ ANDERE AG' };
+    expect(projektFuer(k, neu)).toMatchObject({ name: 'Test', unt: 'Bau AG' });
+    expect(projektFuer(k0(), neu)?.name).toBe('Anders');
+  });
+  it('kennzeichnet Entwurf und ersetzte Fassung', () => {
+    expect(kennzeichen({ status: 'entwurf' })).toBe('ENTWURF');
+    expect(kennzeichen({ status: 'abgeschlossen' })).toBe('');
+    expect(kennzeichen({ status: 'ersetzt', ersetztDurch: 'P1-BK-001 Rev. 2' })).toBe('ERSETZT DURCH REV. 2');
+    expect(kennzeichen({ status: 'ersetzt' })).toBe('ERSETZT');
+  });
+  it('gibt der Revision einen eigenen Dateinamen und bemerkt ein Ende vor dem Beginn', () => {
+    expect(dateiName(k0({ bk: 'P1-BK-001 Rev. 1' }), { ...p0, objOn: false })).toBe('20261008_Test_Decke 1.OG_Rev1.pdf');
+    expect(endeVorBeginn('19:01', '00:01')).toBe(true);
+    expect(endeVorBeginn('09:00', '10:00')).toBe(false);
+    expect(endeVorBeginn('09:00', '')).toBe(false);
   });
 });
 

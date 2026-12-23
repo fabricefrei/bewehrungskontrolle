@@ -12,14 +12,14 @@ import './styles/app.css';
 import './styles/icons.css';
 import { applyTheme } from './styles/themes';
 import { ToastProvider } from './ui/Toast';
-import App from './App';
+import { Fenster } from './Fenster';
 
 applyTheme('dunkel');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      <App />
+      <Fenster />
     </ToastProvider>
   </StrictMode>,
 );

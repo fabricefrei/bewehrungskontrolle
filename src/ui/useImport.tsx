@@ -3,6 +3,7 @@ import { importSetup, importSicherung, leseDatei, type ImportVorschau } from '..
 import { fmtTimestamp } from '../lib/format';
 import { pickFile } from '../lib/share';
 import { useToast } from './Toast';
+import { Dialog } from './Dialog';
 
 // Import einer Datei der App: Sicherung, Projekt-Datei oder Setup-Datei (die Datei sagt selbst, was sie ist).
 // Würde etwas überschrieben, fragt ein Dialog nach; die Einstellungen des Geräts (Name, Unterschrift, Farbmodus)
@@ -55,55 +56,53 @@ export function useImport(): [starten: () => Promise<void>, dialog: ReactNode] {
   );
 
   const dialog = v && (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && setV(null)}>
-      <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby="imp-title" style={{ width: 'min(560px, 100%)', gap: 18 }}>
-        {v.art === 'setup' ? (
-          <>
-            <div className="dialog-title" id="imp-title">
-              Setup-Datei importieren?
+    <Dialog titelId="imp-title" onClose={() => setV(null)} style={{ width: 'min(560px, 100%)', gap: 18 }}>
+      {v.art === 'setup' ? (
+        <>
+          <div className="dialog-title" id="imp-title">
+            Setup-Datei importieren?
+          </div>
+          {v.setup.logo && (
+            <div className="logo-box">
+              <img src={v.setup.logo} alt="Logo aus der Datei" />
             </div>
-            {v.setup.logo && (
-              <div className="logo-box">
-                <img src={v.setup.logo} alt="Logo aus der Datei" />
-              </div>
+          )}
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            {v.setup.firma ? <strong>{v.setup.firma}</strong> : 'Setup-Datei'}
+            {v.setup.exportedAt && !Number.isNaN(Date.parse(v.setup.exportedAt)) ? ' · Stand ' + fmtTimestamp(Date.parse(v.setup.exportedAt)) : ''}
+            <br />
+            Enthält: {setupInhalt(v.setup).join(', ') || 'keine Angaben'}.
+          </p>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            Diese Angaben ersetzen die Firmenangaben auf diesem Gerät. Dein Name, deine Unterschrift und deine Mail-Adresse bleiben. Bereits abgeschlossene Protokolle ändern sich nicht.
+          </p>
+          {knoepfe}
+        </>
+      ) : (
+        <>
+          <div className="dialog-title" id="imp-title">
+            {v.art === 'projekt' ? 'Projekt importieren?' : 'Sicherung importieren?'}
+          </div>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            {v.exportedAt ? (v.art === 'projekt' ? 'Projekt-Datei vom ' : 'Sicherung vom ') + fmtTimestamp(Date.parse(v.exportedAt)) + ': ' : ''}
+            {v.projekte} Projekt(e), {v.kontrollen} Protokoll(e).
+            {v.ueberschreibt > 0 && (
+              <>
+                {' '}
+                <strong>{v.ueberschreibt === 1 ? '1 Eintrag gibt es auf diesem Gerät schon; er wird' : v.ueberschreibt + ' Einträge gibt es auf diesem Gerät schon; sie werden'} durch den Stand der Datei ersetzt.</strong>
+              </>
             )}
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              {v.setup.firma ? <strong>{v.setup.firma}</strong> : 'Setup-Datei'}
-              {v.setup.exportedAt && !Number.isNaN(Date.parse(v.setup.exportedAt)) ? ' · Stand ' + fmtTimestamp(Date.parse(v.setup.exportedAt)) : ''}
-              <br />
-              Enthält: {setupInhalt(v.setup).join(', ') || 'keine Angaben'}.
-            </p>
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              Diese Angaben ersetzen die Firmenangaben auf diesem Gerät. Dein Name, deine Unterschrift und deine Mail-Adresse bleiben. Bereits abgeschlossene Protokolle ändern sich nicht.
-            </p>
-            {knoepfe}
-          </>
-        ) : (
-          <>
-            <div className="dialog-title" id="imp-title">
-              {v.art === 'projekt' ? 'Projekt importieren?' : 'Sicherung importieren?'}
-            </div>
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-              {v.exportedAt ? (v.art === 'projekt' ? 'Projekt-Datei vom ' : 'Sicherung vom ') + fmtTimestamp(Date.parse(v.exportedAt)) + ': ' : ''}
-              {v.projekte} Projekt(e), {v.kontrollen} Protokoll(e).
-              {v.ueberschreibt > 0 && (
-                <>
-                  {' '}
-                  <strong>{v.ueberschreibt === 1 ? '1 Eintrag gibt es auf diesem Gerät schon; er wird' : v.ueberschreibt + ' Einträge gibt es auf diesem Gerät schon; sie werden'} durch den Stand der Datei ersetzt.</strong>
-                </>
-              )}
-            </p>
-            {v.einstellungen && (
-              <button role="checkbox" aria-checked={mitEinst} className="checkbox" onClick={() => setMitEinst(!mitEinst)}>
-                <span className="checkbox-box">{mitEinst && <i className="ph ph-check" aria-hidden />}</span>
-                <span style={{ textAlign: 'left' }}>Auch die Einstellungen übernehmen (Name, Firma, Unterschrift, Häufige Mängel)</span>
-              </button>
-            )}
-            {knoepfe}
-          </>
-        )}
-      </div>
-    </div>
+          </p>
+          {v.einstellungen && (
+            <button role="checkbox" aria-checked={mitEinst} className="checkbox" onClick={() => setMitEinst(!mitEinst)}>
+              <span className="checkbox-box">{mitEinst && <i className="ph ph-check" aria-hidden />}</span>
+              <span style={{ textAlign: 'left' }}>Auch die Einstellungen übernehmen (Name, Firma, Unterschrift, Häufige Mängel)</span>
+            </button>
+          )}
+          {knoepfe}
+        </>
+      )}
+    </Dialog>
   );
   return [starten, dialog];
 }

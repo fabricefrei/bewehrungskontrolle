@@ -14,6 +14,7 @@ import { Eingabe } from '../ui/Eingabe';
 import { exportProjekt } from '../data/backup';
 import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
 import { shareOrDownload } from '../lib/share';
+import { insBild } from '../ui/insBild';
 
 export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; settingsOpen: boolean }) {
   const toast = useToast();
@@ -38,7 +39,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
     toast(k.status === 'abgeschlossen' ? 'Protokoll gelöscht' : 'Entwurf gelöscht', () => db.kontrollen.put(k));
   };
   const settings = useLiveQuery(() => getSettings(), []);
-  // Fotos pro Kontrolle (Revisionen teilen sich die Fotos), z.B. «12 Fotos · werden am 15.11. gelöscht»
+  // Fotos pro Kontrolle (Revisionen teilen sich die Fotos), z.B. «12 Fotos · übergeben, löschen ab 15.11.»
   const fotos = useLiveQuery(() => db.fotos.toArray(), []) ?? [];
   const fotoText = (k: Kontrolle) => {
     const g = fotoGruppe(k);
@@ -95,7 +96,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '14px 16px' }}>
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label htmlFor="pj-name">Projektname</label>
-                <Eingabe id="pj-name" className="input big" value={projekt.name} onWert={(v) => upd({ name: v })} />
+                <Eingabe id="pj-name" className="input big" value={projekt.name} pflicht onWert={(v) => upd({ name: v })} />
               </div>
               <div className="field">
                 <label htmlFor="pj-unt">Unternehmer</label>
@@ -103,7 +104,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
               </div>
               <div className="field">
                 <label htmlFor="pj-nr">Projektnummer</label>
-                <Eingabe id="pj-nr" className="input big" value={projekt.nr} onWert={(v) => upd({ nr: v })} />
+                <Eingabe id="pj-nr" className="input big" value={projekt.nr} pflicht onWert={(v) => upd({ nr: v.trim() })} />
               </div>
               <div className="field">
                 <label htmlFor="pj-kurz">Projektkürzel · für Dateinamen</label>
@@ -152,7 +153,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                 </div>
               </div>
               <span className="muted" style={{ fontSize: 14 }}>
-                {projekt.logo ? 'Eigenes Logo dieses Projekts.' : 'Standardlogo aus den Einstellungen.'} Gilt für neue und offene Protokolle; abgeschlossene behalten ihr Logo.
+                {projekt.logo ? 'Eigenes Logo dieses Projekts.' : 'Standardlogo aus den Einstellungen.'} Gilt für neue und offene Protokolle; vom Polier unterschriebene und abgeschlossene behalten ihr Logo.
               </span>
             </div>
             <div className="hr" />
@@ -232,7 +233,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                 </div>
               </div>
               {menuFor === k.id && (
-                <div className="list-menu">
+                <div className="list-menu" ref={insBild}>
                   {!prep && (
                     <button className="btn btn-secondary btn-48" onClick={() => navigate({ name: 'kontrolle', id: k.id, view: 'pdf' })}>
                       PDF ansehen
@@ -281,7 +282,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                       </span>
                     ) : (
                       <span className="pill pill-badge" style={{ fontSize: 14 }}>
-                        gesendet {fmtTimestamp(k.sentAt)}
+                        übergeben {fmtTimestamp(k.sentAt)}
                       </span>
                     )}
                     </>
@@ -305,7 +306,7 @@ export function ProjektScreen({ projekt, settingsOpen }: { projekt: Projekt; set
                 </div>
               </div>
               {menuFor === k.id && (
-                <div className="list-menu">
+                <div className="list-menu" ref={insBild}>
                   <button className="btn btn-secondary btn-48" onClick={() => alsBasis(k)}>
                     Als Basis für neue Kontrolle
                   </button>

@@ -1,7 +1,7 @@
 // Logik des Protokoll-Editors ohne UI: Blöcke, Fortschritt, gespiegelte Mängel, offene Punkte.
 
 import { GRUPPEN, TOTAL_PUNKTE, WETTER } from './catalog';
-import type { AnmerkungsZeile, Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, Settings, Zeichnung } from './model';
+import type { AnmerkungsZeile, Baustein, BausteinTyp, BlockCfg, Kontrolle, Projekt, ProjektStand, Settings, Zeichnung } from './model';
 import { fmtDatum } from '../lib/format';
 
 export type KernId = 'projekt' | 'zeit' | 'check' | 'bem' | 'erg';
@@ -118,7 +118,11 @@ export function bemerkungsTeile(zeilen: { id: string; text: string; zeichnung?: 
   return zeilen.map((z) => ({ id: z.id, text: z.text, punkt: zeilen.length > 1, ...(z.zeichnung ? { zeichnung: z.zeichnung } : {}) }));
 }
 
-/** Steht unter «Zu senden»: abgeschlossen und noch nie gesendet oder auf «Später senden» gelegt */
+/** Revisionsnummer aus der Protokollnummer, z.B. «P1002-BK-014 Rev. 2» → 2 */
+export const revOf = (bk: string) => Number(/ Rev\. (\d+)$/.exec(bk)?.[1] ?? 0);
+export const bkBasis = (bk: string) => bk.replace(/ Rev\. \d+$/, '');
+
+/** Steht unter «Zu senden»: abgeschlossen und noch nie übergeben oder auf «Später senden» gelegt */
 export const zuSenden = (k: Pick<Kontrolle, 'status' | 'sentAt' | 'spaeter'>) => k.status === 'abgeschlossen' && (!k.sentAt || !!k.spaeter);
 
 /** Abgeschlossen oder durch eine Revision ersetzt: nur noch ansehen */
@@ -126,6 +130,37 @@ export const gesperrt = (k: Pick<Kontrolle, 'status'>) => k.status === 'abgeschl
 export const unterschrieben = (k: Pick<Kontrolle, 'ing' | 'unt'>) => !!(k.ing || k.unt);
 /** Hat der Polier (oder seine Vertretung) unterschrieben? Erst dann ist der Entwurf gesperrt und wird nur noch als Revision geändert. */
 export const polierUnterschrieben = (k: Pick<Kontrolle, 'unt'>) => k.unt?.status === 'signed';
+
+/** Projektangaben fürs Festhalten im Protokoll */
+export const projektStand = (p: Projekt): ProjektStand => ({ name: p.name, nr: p.nr, kurz: p.kurz, unt: p.unt, planOn: p.planOn, objOn: p.objOn });
+
+/** Projekt, wie es im Protokoll steht: ab der Unterschrift des Poliers mit den festgehaltenen Angaben, vorher mit den aktuellen */
+export function projektFuer(k: Pick<Kontrolle, 'abschluss'>, p?: Projekt): Projekt | undefined {
+  const stand = k.abschluss?.projekt;
+  return p && stand ? { ...p, ...stand } : p;
+}
+
+/** Kennzeichen neben der Protokollnummer: «ENTWURF», bei einer ersetzten Fassung «ERSETZT DURCH REV. n», sonst keines */
+export function kennzeichen(k: Pick<Kontrolle, 'status' | 'ersetztDurch'>): string {
+  if (k.status === 'abgeschlossen') return '';
+  if (k.status !== 'ersetzt') return 'ENTWURF';
+  const n = revOf(k.ersetztDurch ?? '');
+  return n ? 'ERSETZT DURCH REV. ' + n : 'ERSETZT';
+}
+
+/**
+ * Darf die hinterlegte Unterschrift eingesetzt werden? Nur, wenn unter «Kontrolliert durch» der eigene Name steht (oder noch keiner):
+ * sonst stünde die eigene Unterschrift neben einem fremden Namen.
+ */
+export function eigeneKontrolle(k: Pick<Kontrolle, 'kontrolleur'>, s: Pick<Settings, 'name'>): boolean {
+  const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase();
+  const wer = norm(k.kontrolleur ?? '');
+  const ich = norm(s.name);
+  return !wer || (!!ich && (wer === ich || wer.startsWith(ich + ',')));
+}
+
+/** Liegt das Ende vor dem Beginn? (Nur eine Warnung: eine Kontrolle kann über Mitternacht dauern) */
+export const endeVorBeginn = (von?: string, bis?: string) => !!von && !!bis && bis < von;
 
 /**
  * Polier der Kontrolle: massgebend ist das Projekt (mit Objekten: der Polier des gewählten Objekts, sonst der erste erfasste Polier).
@@ -162,6 +197,9 @@ export function ingUnterzeichner(k: Pick<Kontrolle, 'kontrolleur' | 'ing'>): str
 
 export const hatMangel = (k: Pick<Kontrolle, 'punkte'>) => Object.values(k.punkte).includes('m');
 
+/** Beurteilung «i.O.», obwohl die Checkliste Anmerkungen enthält */
+export const widerspruch = (k: Pick<Kontrolle, 'punkte' | 'ergebnis'>) => k.ergebnis === 'gruen' && hatMangel(k);
+
 export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?: Projekt): BlockStand | null {
   switch (b.typ) {
     case 'freitext':
@@ -181,7 +219,8 @@ export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?:
     case 'bem':
       return gespiegelt(k).length || k.zeilen.some((z) => z.pos.trim() || zeileVoll(z)) ? 'voll' : 'leer';
     case 'erg':
-      return k.ergebnis ? 'voll' : 'leer';
+      // Vollständig erst mit Massnahme und ohne Widerspruch zur Checkliste (wie die offenen Punkte)
+      return !k.ergebnis ? 'leer' : (k.ergebnis === 'orange' && !k.massnahme) || widerspruch(k) ? 'teil' : 'voll';
   }
 }
 
@@ -200,6 +239,7 @@ export function offenePunkte(k: Kontrolle, p?: Projekt): { text: string; block: 
   if (offen) out.push({ text: offen === 1 ? '1 Prüfpunkt nicht geprüft' : offen + ' Prüfpunkte nicht geprüft', block: 'check' });
   if (!k.ergebnis) out.push({ text: 'Ergebnis nicht gewählt', block: 'erg' });
   else if (k.ergebnis === 'orange' && !k.massnahme) out.push({ text: 'Massnahme nicht gewählt', block: 'erg' });
+  else if (widerspruch(k)) out.push({ text: 'Beurteilung «i.O.», aber die Checkliste enthält Anmerkungen', block: 'erg' });
   return out;
 }
 
@@ -268,9 +308,10 @@ export function dateiStamm(k: Kontrolle, p?: Projekt): string {
   return [teil(p?.kurz) || teil(p?.name) || 'Projekt', p?.objOn ? teil(k.objekt) : '', teil(k.bauteil) || 'Bauteil'].filter(Boolean).join('_');
 }
 
-/** Dateiname des Protokolls, z.B. «20261008_Linden_Haus 8_Decke 1.OG.pdf» */
+/** Dateiname des Protokolls, z.B. «20261008_Linden_Haus 8_Decke 1.OG.pdf»; eine Revision endet mit «_Rev1» */
 export function dateiName(k: Kontrolle, p?: Projekt): string {
-  return [(k.datum ?? '').replace(/-/g, ''), dateiStamm(k, p)].filter(Boolean).join('_') + '.pdf';
+  const rev = revOf(k.bk);
+  return [(k.datum ?? '').replace(/-/g, ''), dateiStamm(k, p), rev ? 'Rev' + rev : ''].filter(Boolean).join('_') + '.pdf';
 }
 
 /** Beide Visa vorhanden? Der Unternehmer zählt auch als «nicht anwesend» oder «verweigert». */

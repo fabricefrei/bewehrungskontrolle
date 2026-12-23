@@ -68,7 +68,7 @@ if (await page.getByRole('button', { name: 'Alles i.O.' }).count()) throw new Er
 // Beurteilung orange → Massnahme
 const erg = page.locator('[data-block="erg"]');
 await erg.getByRole('radio', { name: /mit Mängeln/ }).click();
-if ((await erg.getByRole('radio', { name: /Unternehmer garantiert/ }).getAttribute('aria-checked')) !== 'true') throw new Error('Standard-Massnahme fehlt');
+if ((await erg.getByRole('radio', { name: /Unternehmer garantiert/ }).getAttribute('aria-checked')) !== 'false') throw new Error('Massnahme vorausgewählt');
 await erg.getByRole('radio', { name: /Fotonachweis/ }).click();
 step('Beurteilung, Massnahme');
 

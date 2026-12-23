@@ -12,14 +12,15 @@ const errors = [];
 const step = (s) => console.log('✓', s);
 const expect = (c, m) => { if (!c) throw new Error(m); };
 
-// Teilen wie Chrome auf Android: kein ZIP, höchstens 10 Dateien pro Vorgang (sonst NotAllowedError)
+// Teilen wie Chrome auf Android (im Emulator beobachtet, Chrome 124): canShare sagt auch bei ZIP Ja, erst share lehnt es ab;
+// höchstens 10 Dateien pro Vorgang (sonst NotAllowedError)
 async function neu({ viewport = { width: 820, height: 1180 }, leer = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: true, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript(() => {
     window.__shares = [];
-    navigator.canShare = (d) => !!d?.files?.length && !d.files.some((f) => f.type === 'application/zip');
+    navigator.canShare = (d) => !!d?.files?.length;
     navigator.share = async (d) => {
-      if (window.__ablehnen || d.files.length > 10) throw new DOMException('Permission denied', 'NotAllowedError');
+      if (window.__ablehnen || d.files.length > 10 || d.files.some((f) => !/^(application\/pdf|image\/)/.test(f.type))) throw new DOMException('Permission denied', 'NotAllowedError');
       window.__shares.push({ t: performance.now(), title: d.title, text: d.text, files: d.files.map((f) => f.name) });
     };
   });
@@ -235,7 +236,7 @@ await page.waitForFunction(() => window.__shares.length === 1);
 let sh = await page.evaluate(() => window.__shares);
 expect(sh[0].files.length === 10 && sh[0].files[0].endsWith('.pdf') && sh[0].text.includes('(Teil 1 von 2)') && sh[0].text.includes('9 Fotos im Anhang') && !sh[0].text.includes('.zip'), 'Teil 1: ' + JSON.stringify(sh[0]));
 expect(sh[0].t - t0 < 1500, 'Teilen kam zu spät nach dem Tipp: ' + Math.round(sh[0].t - t0) + ' ms');
-await v.getByText(/Gesendet \d/).waitFor();
+await v.getByText(/An eine App übergeben \d/).waitFor();
 let fs = await db(page, 'fotos');
 expect(fs.every((f) => !f.gesichertAt), 'Fotos schon nach Teil 1 als gesendet vermerkt');
 await v.getByRole('button', { name: 'Senden · Teil 2 von 2' }).click();
@@ -259,16 +260,15 @@ await page.context().close();
 page = await neu({ leer: true });
 await page.goto(B + '#/');
 const ein = page.getByRole('region', { name: 'Einrichten' });
-await ein.getByText('noch 3 von 3').waitFor();
+await ein.getByText('noch 5 von 5').waitFor();
 await page.screenshot({ path: out + '/start-einrichten.png' });
 await ein.getByRole('button', { name: /Name und Firma eintragen/ }).click();
 await page.getByLabel('Name', { exact: true }).fill('M. Steiner');
 await page.getByLabel('Firmenname').fill('Muster Ingenieure AG');
-expect((await page.getByLabel('Kürzel').count()) === 0, 'Feld «Kürzel» noch da');
 await page.waitForTimeout(300);
 await page.goto(B + '#/');
-await ein.getByText('noch 2 von 3').waitFor();
-step('Einrichten: die Startseite zeigt, was fehlt (Name und Firma, Unterschrift, Mail)');
+await ein.getByText('noch 4 von 5').waitFor();
+step('Einrichten: die Startseite zeigt, was fehlt (Name und Firma, Haftungshinweis, Kürzel, Unterschrift, Mail)');
 let [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Projekte verwalten' }).click().then(() => page.getByRole('button', { name: 'Importieren' }).click())]);
 await fc.setFiles(HERE + 'seed3.json');
 // Die Datei enthält Einstellungen, das Gerät hat eigene: Rückfrage, Einstellungen bleiben ohne Häkchen

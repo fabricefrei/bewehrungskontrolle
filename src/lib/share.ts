@@ -4,7 +4,11 @@
 
 type Nav = Navigator & { canShare?: (d: ShareData) => boolean };
 
-/** Lassen sich diese Dateien teilen? (Chrome auf Android teilt z.B. keine ZIP-Dateien) */
+/**
+ * Hat das Gerät ein Teilen-Menü für diese Dateien?
+ * Die Antwort ist nicht verlässlich für alle Dateitypen: Chrome auf Android sagt auch bei ZIP Ja und lehnt erst das Teilen ab
+ * (Test im Emulator, Chrome 124, 22.12.2026). Darum nur PDF und Bilder teilen, nie ein ZIP.
+ */
 export function kannTeilen(files: File[]): boolean {
   const nav = navigator as Nav;
   try {

@@ -7,7 +7,7 @@ import { db } from '../data/db';
 import { dateiName } from '../data/editor';
 import { MASSNAHMEN } from '../data/catalog';
 import type { FotoDatei, Kontrolle, Projekt, Settings } from '../data/model';
-import { alsGesichertMarkieren, fotoDateien, fotosZip, zipName } from './fotos';
+import { alsGesichertMarkieren, fotoDateien, fotosVon, fotosZip } from './fotos';
 import { protokollPdf } from '../pdf';
 import { fmtDatum } from './format';
 import { herunterladen, kannTeilen, kopieren, teilen } from './share';
@@ -23,8 +23,8 @@ export function mailBetreff(k: Kontrolle, p?: Projekt): string {
   return ['Baukontrolle ' + (p?.name ?? ''), [p?.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' '), fmtDatum(k.datum)].filter(Boolean).join(' – ');
 }
 
-/** fotos: Anzahl Fotos im Anhang; zip: sie gehen als ZIP mit (sonst einzeln); teil: z.B. [1, 2] für «Teil 1 von 2» */
-export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number; zip?: boolean; teil?: [number, number] } = { pdf: true }): string {
+/** fotos: Anzahl Fotos im Anhang; teil: z.B. [1, 2] für «Teil 1 von 2» */
+export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number; teil?: [number, number] } = { pdf: true }): string {
   const erg =
     k.ergebnis === 'gruen'
       ? 'Stichprobenartig kontrolliert, i.O.'
@@ -36,7 +36,7 @@ export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: 
     'Ergebnis: ' + erg,
     '',
     ...(o.pdf !== false ? ['PDF im Anhang: ' + dateiName(k, p)] : []),
-    ...(o.fotos ? [(o.fotos === 1 ? '1 Foto' : o.fotos + ' Fotos') + ' im Anhang' + (o.zip ? ' (' + zipName(k, p) + ')' : '')] : []),
+    ...(o.fotos ? [(o.fotos === 1 ? '1 Foto' : o.fotos + ' Fotos') + ' im Anhang'] : []),
   ].join('\n');
 }
 
@@ -58,14 +58,11 @@ export function pakete(dateien: File[], maxDateien = MAX_DATEIEN, maxBytes = MAX
   return out;
 }
 
-/** Kann das Gerät ZIP-Dateien teilen? (Chrome auf Android nicht: dort gehen die Fotos einzeln mit) */
-export const zipTeilbar = () => kannTeilen([new File(['PK'], 'Fotos.zip', { type: 'application/zip' })]);
-
 /**
- * Gehen die Fotos auf diesem Gerät einzeln mit? (Teilen-Menü vorhanden, aber kein ZIP: Chrome auf Android.)
+ * Gehen die Fotos auf diesem Gerät einzeln mit? (Ja, sobald es ein Teilen-Menü hat; nur beim Herunterladen am PC gibt es ein ZIP.)
  * Nur dann zählt jedes Foto als Datei und die Grenze von 10 Dateien wirkt sich aus.
  */
-export const fotosEinzeln = () => kannTeilen([new File(['%PDF'], 'Protokoll.pdf', { type: 'application/pdf' })]) && !zipTeilbar();
+export const fotosEinzeln = () => kannTeilen([new File(['%PDF'], 'Protokoll.pdf', { type: 'application/pdf' })]);
 
 /** In wie vielen Teilen das Protokoll mit so vielen Fotos gesendet wird (nach Anzahl Dateien; grosse Fotos können mehr Teile ergeben) */
 export const teileFuer = (fotos: number, pdf = true) => Math.max(1, Math.ceil((fotos + (pdf ? 1 : 0)) / MAX_DATEIEN));
@@ -84,7 +81,6 @@ export interface Auswahl {
 export interface Sendung {
   teile: File[][];
   teilbar: boolean;
-  zip: boolean; // Fotos sind als ZIP gebündelt
 }
 
 /** Dateien bereitstellen. «komprimiert»: verkleinerte Fotos nach Foto-ID (siehe fotoDateien). */
@@ -92,17 +88,17 @@ export async function sendungVorbereiten(k: Kontrolle, p: Projekt | undefined, a
   const pdfs = a.pdf && pdf ? [pdf] : [];
   const bilder = fotoDateien(a.fotos, k, p, a.original, komprimiert);
   const teilbar = kannTeilen([...pdfs, ...bilder].slice(0, 1));
-  // ZIP nur, wo es gebraucht wird: zum Herunterladen am PC oder wenn das Gerät ZIP teilen kann
-  const zip = bilder.length > 0 && (!teilbar || zipTeilbar());
-  const dateien = zip ? [...pdfs, await fotosZip(bilder, k, p)] : [...pdfs, ...bilder];
-  return { teile: teilbar ? pakete(dateien) : [dateien], teilbar, zip };
+  // Geteilt werden die Fotos immer einzeln (Chrome lehnt ZIP ab); ein ZIP gibt es nur zum Herunterladen am PC
+  if (teilbar) return { teile: pakete([...pdfs, ...bilder]), teilbar };
+  return { teile: [bilder.length ? [...pdfs, await fotosZip(bilder, k, p)] : pdfs], teilbar };
 }
 
 export type TeilErgebnis = 'shared' | 'cancelled' | 'failed' | 'downloaded';
 
 /**
  * Einen Teil der Sendung teilen (teil: 0, 1, …). Ohne Teilen-Menü (PC) werden die Dateien heruntergeladen.
- * Nach dem Teil mit dem Protokoll wird «gesendet» vermerkt, nach dem letzten Teil gelten die Fotos als gesichert.
+ * Nach dem Teil mit dem Protokoll wird «übergeben» vermerkt, nach dem letzten Teil gelten die Fotos als gesichert.
+ * Ob die gewählte App die Mail wirklich abschickt, erfährt der Browser nicht: der Vermerk lässt sich zurücknehmen (nichtGesendet).
  */
 export async function sendeTeil(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void, a: Auswahl, sendung: Sendung, teil: number): Promise<TeilErgebnis> {
   const dateien = sendung.teile[teil];
@@ -121,15 +117,24 @@ export async function sendeTeil(k: Kontrolle, p: Projekt | undefined, s: Setting
   const fotos = dateien.length - (mitPdf ? 1 : 0);
   const kopiert = s.email ? await kopieren(s.email) : false;
   if (kopiert) toast('Adresse kopiert – im Mailprogramm einfügen');
-  const r = await teilen(dateien, mailBetreff(k, p) + (n > 1 ? ` (${teil + 1}/${n})` : ''), mailText(k, p, { pdf: mitPdf, fotos: sendung.zip ? a.fotos.length : fotos, zip: sendung.zip, ...(n > 1 ? { teil: [teil + 1, n] as [number, number] } : {}) }));
+  const r = await teilen(dateien, mailBetreff(k, p) + (n > 1 ? ` (${teil + 1}/${n})` : ''), mailText(k, p, { pdf: mitPdf, fotos, ...(n > 1 ? { teil: [teil + 1, n] as [number, number] } : {}) }));
   if (r === 'failed') toast('Teilen hat nicht geklappt. Nochmals auf «Senden» tippen.');
   if (r !== 'shared') return r;
   if (mitPdf) await db.kontrollen.update(k.id, { sentAt: Date.now(), spaeter: undefined });
   if (teil === n - 1) {
     if (a.fotos.length) await alsGesichertMarkieren(a.fotos);
-    toast(s.email ? 'Gesendet an ' + s.email : 'Geteilt');
+    toast('An die gewählte App übergeben');
   }
   return r;
+}
+
+/** Die Mail ging doch nicht ab: Vermerk zurücknehmen, das Protokoll steht wieder unter «Zu senden» und die Fotos gelten als nicht gesendet */
+export async function nichtGesendet(k: Kontrolle) {
+  const ids = (await fotosVon(k)).map((f) => f.id);
+  await db.transaction('rw', db.kontrollen, db.fotos, async () => {
+    await db.kontrollen.update(k.id, { sentAt: undefined, spaeter: undefined });
+    await db.fotos.bulkUpdate(ids.map((key) => ({ key, changes: { gesichertAt: undefined } })));
+  });
 }
 
 /** Nur das Protokoll teilen (z.B. aus der PDF-Vorschau). Das PDF ist schnell erzeugt, das reicht innerhalb der Frist des Browsers. */
