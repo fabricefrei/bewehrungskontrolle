@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_SETTINGS, nachfuehren, requestPersistence, updateSettings } from './data/db';
+import { db, DEFAULT_SETTINGS, modus as modusVon, nachfuehren, requestPersistence, updateSettings } from './data/db';
 import type { Mode } from './data/model';
 import { fotosAufraeumen } from './lib/fotos';
 import { useToast } from './ui/Toast';
@@ -57,8 +57,7 @@ let aufgeraeumt = false;
 /** Farbmodi in der Reihenfolge des Wechsels, mit Symbol und Name */
 const MODI: [Mode, string, string][] = [
   ['dunkel', 'ph-moon', 'Dunkel'],
-  ['hell', 'ph-sun-dim', 'Hell'],
-  ['sonnenlicht', 'ph-sun', 'Sonnenlicht'],
+  ['hell', 'ph-sun', 'Hell'],
 ];
 
 export default function App() {
@@ -84,7 +83,7 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const kProjekt = useMemo(() => (kontrolle ? projektFuer(kontrolle, kProjektJetzt) : undefined), [stand, kontrolle?.id, kProjektJetzt]);
 
-  useEffect(() => applyTheme(settings.mode), [settings.mode]);
+  useEffect(() => applyTheme(modusVon(settings.mode)), [settings.mode]);
   useEffect(() => {
     requestPersistence();
     // Einmal beim Start: ältere Daten nachführen, Fotos ohne Kontrolle entfernen

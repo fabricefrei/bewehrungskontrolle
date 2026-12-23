@@ -51,7 +51,7 @@ CI (`.github/workflows/ci.yml`): `npm ci`, `lint`, `test`, `build`. Die Browser-
 
 - **React 19 + TypeScript + Vite**, `vite-plugin-pwa` (Workbox). Kein Router-Paket: Hash-Routing in `src/ui/route.ts`, damit die Android-Zurück-Taste funktioniert.
 - **Dexie** (`src/data/db.ts`), Tabellen `projekte`, `kontrollen`, `settings` (ein Datensatz `id: 'settings'`), seit `version(2)` auch `fotos` (Originaldateien als Blob). Das Upgrade auf Version 2 übernimmt Fotos aus alten «Fotos»-Bausteinen; dasselbe macht der Import alter Sicherungen (`fotosAusBausteinen`).
-- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell/Sonnenlicht (`themes.ts`, CSS-Variablen). Primäre Buttons sind gefüllt (seit 16.12.2026). Touch-Ziele ≥ 48 px.
+- **Design-System Nocturne** (`src/styles/nocturne.css`) + `app.css` + Farbmodi Dunkel/Hell (`themes.ts`, CSS-Variablen). Primäre Buttons sind gefüllt (seit 16.12.2026). Touch-Ziele ≥ 48 px.
 - **Icons:** Phosphor als generiertes CSS mit SVG-Masken (`src/styles/icons.css`). Neues Icon: `<i className="ph ph-name" />` schreiben, `npm run icons` (läuft auch vor jedem Build). Das Paket `@phosphor-icons/core` liefert die SVGs (devDependency).
 - **Schrift:** Inter (nur Latein und Latein erweitert, woff2) über `@fontsource/inter`.
 - **PDF:** `pdf-lib` mit Standardschrift Helvetica (WinAnsi; Zeichen ausserhalb werden ersetzt, Emojis weggelassen: `pdfText()`). Vorschau mit `pdfjs-dist` (Android-Chrome zeigt PDFs nicht inline). Beides wird per dynamischem Import nachgeladen; der Worker (`.mjs`) ist im Precache (`vite.config.ts`: `globPatterns` mit `mjs`, `maximumFileSizeToCacheInBytes` 3 MB).
@@ -311,3 +311,10 @@ Massstab: pro Seite eine klare Hauptaktion, zuerst die Arbeit, dann das Nachschl
 Unverändert: PDF, Reihenfolge der Blöcke, Begriffe, Violett als Akzent, drei Farbmodi, Dunkel als Standard.
 
 Dabei behoben: Das Protokollblatt stand beim Öffnen kurz ohne Projektangaben da (`App.tsx`, `kBereit`). «Speichern und bearbeiten» konnte auf langsamen Geräten einen Screen zu weit zurückführen, weil Dialog und Navigation je ein «Zurück» auslösten (`route.ts`, `unterwegs`); die Revision war dabei immer gespeichert.
+
+## 15. Rückmeldung vom 23.12.2026
+
+- **Zwei Farbmodi:** Dunkel und Hell. Hell hat jetzt den Kontrast des früheren Modus «Sonnenlicht» (fast schwarze Schrift, 2 px dicke Umrisse) mit weissen Karten. Wer «Sonnenlicht» gewählt hatte, hat Hell (`modus()` in `db.ts`, beim Start und beim Import einer Sicherung).
+- **Checkliste:** Stichworte und «Verantwortung bei der Bauleitung» stehen nicht mehr auf der Hauptansicht, sondern hinter dem Knopf «i» beim Prüfpunkt (immer nur einer offen).
+- **Mehrere Fotos nacheinander:** «Kamera» öffnet eine Kamera in der App (`Kamera.tsx`, `lib/kamera.ts`): auslösen, so oft man will, dann «Fertig». Jedes Foto wird sofort gespeichert. Die Kamera des Geräts gibt über die Dateiauswahl immer nur ein Foto zurück, deshalb die eigene. Auflösung bis 4000 px (`ImageCapture`), sonst das Bild der Vorschau. Licht, wenn das Gerät es anbietet. Ohne Erlaubnis bleibt der Weg über die Kamera-App.
+- Auf einem echten Gerät noch zu prüfen: Bildqualität, Ausrichtung der Fotos im Hoch- und Querformat, Licht, Erlaubnis beim ersten Öffnen.

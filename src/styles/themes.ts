@@ -1,6 +1,6 @@
 import type { Mode } from '../data/model';
 
-// Farbmodi aus dem Design: Dunkel (Standard), Hell, Sonnenlicht (max. Kontrast, dicke Linien)
+// Farbmodi aus dem Design: Dunkel (Standard) und Hell (hoher Kontrast, auch in der Sonne lesbar)
 
 const BASE: Record<string, string> = {
   '--color-bg': '#14151f',
@@ -35,16 +35,16 @@ const BASE: Record<string, string> = {
 
 const LIGHT: Record<string, string> = {
   ...BASE,
-  '--field-bw': '1px',
-  // Helle Töne liegen draussen schwer unterscheidbar beieinander: weisse Karten mit Rand auf hellem Grund
-  '--card-bw': '1px',
+  // Helle Töne liegen draussen schwer unterscheidbar beieinander: weisse Karten, kräftige Umrisse, fast schwarze Schrift
+  '--field-bw': '2px',
+  '--card-bw': '2px',
   '--color-bg': '#eef0f7',
   '--color-surface': '#ffffff',
-  '--color-text': '#292b31',
-  '--color-divider': 'color-mix(in srgb, #292b31 18%, transparent)',
-  '--ctl-border': 'color-mix(in srgb, #292b31 58%, transparent)',
-  '--color-accent': '#5d5294',
-  '--muted': '#595d6c',
+  '--color-text': '#16171c',
+  '--color-divider': 'color-mix(in srgb, #16171c 45%, transparent)',
+  '--ctl-border': '#292b31',
+  '--color-accent': '#4b3f8c',
+  '--muted': '#3a3d49',
   '--field-bg': '#ffffff',
   '--badge-bg': '#dde0ec',
   '--badge-fg': '#292b31',
@@ -52,36 +52,19 @@ const LIGHT: Record<string, string> = {
   '--ok': 'oklch(0.72 0.14 155)',
   '--ok-bar': 'oklch(0.52 0.13 155)',
   '--ok-bg': 'oklch(0.92 0.05 155)',
-  '--ok-ink': 'oklch(0.40 0.10 155)',
+  '--ok-ink': 'oklch(0.32 0.09 155)',
   '--warn': 'oklch(0.58 0.13 65)',
   '--warn-bg': 'oklch(0.93 0.06 80)',
-  '--warn-ink': 'oklch(0.45 0.10 60)',
+  '--warn-ink': 'oklch(0.36 0.09 60)',
   '--bad': 'oklch(0.66 0.18 25)',
   '--bad-bg': 'oklch(0.92 0.04 25)',
-  '--bad-ink': 'oklch(0.48 0.15 25)',
+  '--bad-ink': 'oklch(0.40 0.15 25)',
   '--track': '#cfd3e5',
   '--shadow-md': '0 3px 10px rgba(41, 43, 49, 0.18)',
   '--shadow-lg': '0 12px 32px rgba(41, 43, 49, 0.25)',
 };
 
-export const THEMES: Record<Mode, Record<string, string>> = {
-  dunkel: BASE,
-  hell: LIGHT,
-  sonnenlicht: {
-    ...LIGHT,
-    '--color-bg': '#f3f5fe',
-    '--color-divider': '#292b31',
-    '--ctl-border': '#292b31',
-    '--muted': '#292b31',
-    '--bw': '2px',
-    '--card-bw': '2px',
-    '--field-bw': '2px',
-    '--badge-bg': '#f3f5fe',
-    '--ok-ink': 'oklch(0.32 0.09 155)',
-    '--warn-ink': 'oklch(0.36 0.09 60)',
-    '--bad-ink': 'oklch(0.40 0.15 25)',
-  },
-};
+export const THEMES: Record<Mode, Record<string, string>> = { dunkel: BASE, hell: LIGHT };
 
 export function applyTheme(mode: Mode) {
   const vars = THEMES[mode] ?? BASE;

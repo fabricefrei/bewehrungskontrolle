@@ -1,6 +1,6 @@
 // Datenmodell der App. Alles wird lokal in IndexedDB gespeichert (siehe db.ts).
 
-export type Mode = 'dunkel' | 'hell' | 'sonnenlicht';
+export type Mode = 'dunkel' | 'hell';
 
 export interface Objekt {
   name: string; // leer, wenn das Projekt keine Objekte nutzt (nur Poliere)

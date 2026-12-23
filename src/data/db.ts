@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { FotoDatei, Kontrolle, Projekt, Settings } from './model';
+import type { FotoDatei, Kontrolle, Mode, Projekt, Settings } from './model';
 import { HINWEIS_BEISPIEL, MAENGEL_DEFAULT } from './catalog';
 import { bkBasis, projektStand, revOf } from './editor';
 import { clock, todayIso } from '../lib/format';
@@ -69,6 +69,9 @@ export const DEFAULT_SETTINGS: Settings = {
   maengel: MAENGEL_DEFAULT,
 };
 
+/** «Sonnenlicht» war bis zum 23.12.2026 ein eigener Modus und ist jetzt «Hell» */
+export const modus = (m: string): Mode => (m === 'hell' || m === 'sonnenlicht' ? 'hell' : 'dunkel');
+
 /** Kürzel für die Protokollnummer: nur Buchstaben und Ziffern, gross, höchstens 6 Zeichen */
 export const kuerzelSauber = (v: string) => v.normalize('NFC').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '').slice(0, 6);
 
@@ -79,12 +82,14 @@ export const bkAnfang = (nr: string, kuerzel = '') => [nr.trim(), 'BK', kuerzelS
  * Ältere Daten nachführen (Änderungen vom 22.12.2026), bei jedem Start; schreibt nur, wenn etwas fehlt:
  * - der Beispieltext als Haftungshinweis wird geleert,
  * - vom Polier unterschriebene, abgeschlossene und ersetzte Protokolle halten ihre Projekt- und Firmenangaben fest,
- * - ersetzte Fassungen nennen ihre Revision.
+ * - ersetzte Fassungen nennen ihre Revision,
+ * - der frühere Modus «Sonnenlicht» wird zu «Hell».
  * Bewusst keine neue Version der Datenbank: ein eingefrorener Chrome-Tab mit der App würde das Öffnen sonst blockieren.
  */
 export async function nachfuehren() {
   await db.transaction('rw', db.projekte, db.kontrollen, db.settings, async () => {
     const s = await db.settings.get('settings');
+    if (s && s.mode !== modus(s.mode)) await db.settings.update('settings', { mode: modus(s.mode) });
     if (s?.hinweis === HINWEIS_BEISPIEL) await db.settings.update('settings', { hinweis: '' });
     const alle = await db.kontrollen.toArray();
     const projekte = new Map((await db.projekte.toArray()).map((p) => [p.id, p]));

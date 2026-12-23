@@ -6,18 +6,21 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../data/db';
 import type { Kontrolle } from '../../data/model';
 import { bilderWaehlen } from '../../lib/bilder';
+import { kameraMoeglich } from '../../lib/kamera';
 import { fotoHinzufuegen, fotosVon, mb } from '../../lib/fotos';
 import { MAX_DATEIEN, fotosEinzeln, teileFuer } from '../../lib/versand';
 import { useToast } from '../../ui/Toast';
+import { Kamera } from './Kamera';
 
 export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGruppe'>; offen: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [kamera, setKamera] = useState(false);
   const fotos = useLiveQuery(() => fotosVon(k), [k.id, k.fotoGruppe]);
   if (!fotos || (!offen && !fotos.length)) return null;
 
-  const hinzu = async (kamera: boolean) => {
-    const files = await bilderWaehlen({ kamera, mehrere: !kamera });
+  const hinzu = async (kameraApp: boolean) => {
+    const files = await bilderWaehlen({ kamera: kameraApp, mehrere: !kameraApp });
     if (!files.length) return;
     setBusy(true);
     try {
@@ -80,7 +83,7 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => hinzu(true)}>
+          <button className="btn btn-secondary" disabled={busy} style={{ height: 52, gap: 8, padding: '0 18px', fontSize: 16 }} onClick={() => (kameraMoeglich() ? setKamera(true) : hinzu(true))}>
             <i className="ph ph-camera" style={{ fontSize: 20 }} aria-hidden />
             Kamera
           </button>
@@ -91,6 +94,16 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
           {busy && <span className="muted">Wird gespeichert …</span>}
         </div>
       </div>
+      {kamera && (
+        <Kamera
+          onFoto={(f) => fotoHinzufuegen(k, f)}
+          onKameraApp={() => {
+            setKamera(false);
+            hinzu(true);
+          }}
+          onClose={() => setKamera(false)}
+        />
+      )}
     </section>
   );
 }
