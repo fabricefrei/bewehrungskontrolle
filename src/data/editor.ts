@@ -224,10 +224,11 @@ export function blockStand(b: Pick<EditorBlock, 'id' | 'typ'>, k: Kontrolle, p?:
   }
 }
 
+/** Stand eines Blocks: Icon, Wort, Farbe. Vollständig bleibt unauffällig, damit das Offene auffällt. */
 export const STAND_SYM: Record<BlockStand, [string, string, string]> = {
-  voll: ['●', 'vollständig', 'var(--ok-ink)'],
-  teil: ['◐', 'teilweise', 'var(--warn-ink)'],
-  leer: ['○', 'leer', 'var(--muted)'],
+  voll: ['ph-check-circle', 'vollständig', 'var(--ok-ink)'],
+  teil: ['ph-circle-half', 'teilweise', 'var(--warn-ink)'],
+  leer: ['ph-circle', 'leer', 'var(--muted)'],
 };
 
 /** Offene Punkte vor dem Abschliessen. Unterschriften folgen mit dem Unterschriften-Schritt. */

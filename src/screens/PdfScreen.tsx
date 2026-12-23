@@ -61,7 +61,7 @@ export function PdfScreen({ kontrolle: k, projekt, settings }: { kontrolle: Kont
               <span className="nur-gross">PDF speichern</span>
               <span className="nur-handy">Speichern</span>
             </button>
-            <button className="btn btn-primary" onClick={() => sendeProtokoll(k, projekt, settings, toast)} style={{ height: 56, minWidth: 240, justifyContent: 'flex-start', padding: '0 20px', fontSize: 18 }}>
+            <button className="btn btn-primary" onClick={() => sendeProtokoll(k, projekt, settings, toast)} style={{ height: 56, minWidth: 240, padding: '0 20px', fontSize: 18 }}>
               <span className="nur-gross">Per Mail an mich senden</span>
               <span className="nur-handy">Senden</span>
             </button>

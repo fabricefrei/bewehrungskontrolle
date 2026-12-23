@@ -46,7 +46,7 @@ export function useImport(): [starten: () => Promise<void>, dialog: ReactNode] {
 
   const knoepfe = v && (
     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-      <button className="btn btn-primary" onClick={() => ausfuehren(v, mitEinst)} style={{ ...KNOPF, minWidth: 200, justifyContent: 'flex-start', fontSize: 18 }}>
+      <button className="btn btn-primary" onClick={() => ausfuehren(v, mitEinst)} style={{ ...KNOPF, minWidth: 200, fontSize: 18 }}>
         Importieren
       </button>
       <button className="btn btn-secondary" onClick={() => setV(null)} style={{ ...KNOPF, fontSize: 17 }}>

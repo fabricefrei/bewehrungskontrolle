@@ -6,7 +6,18 @@ export type Route =
   | { name: 'projekt'; id: string; settings?: boolean }
   | { name: 'kontrolle'; id: string; view?: KontrollView }
   | { name: 'maengel' }
-  | { name: 'einstellungen'; unterschrift?: boolean; mail?: boolean };
+  | { name: 'einstellungen'; unterschrift?: boolean; mail?: boolean; bereich?: EinstBereich };
+
+/** Unterseiten der Einstellungen */
+export const EINST_BEREICHE = ['profil', 'firma', 'sicherung', 'fotos', 'darstellung'] as const;
+export type EinstBereich = (typeof EINST_BEREICHE)[number];
+export const BEREICH_TITEL: Record<EinstBereich, string> = {
+  profil: 'Profil und Unterschrift',
+  firma: 'Firma und Logo',
+  sicherung: 'Sicherung',
+  fotos: 'Fotos und Speicher',
+  darstellung: 'Darstellung',
+};
 
 /** Editor (Standard), Durchsicht mit Unterschriftsfeldern, Unterschrift Ingenieur bzw. Polier */
 export type KontrollView = 'durchsicht' | 'sign-ing' | 'sign-unt' | 'pdf';
@@ -25,8 +36,12 @@ export function parseHash(hash: string): Route {
     }
     case 'maengel':
       return { name: 'maengel' };
-    case 'einstellungen':
-      return parts[1] === 'unterschrift' ? { name: 'einstellungen', unterschrift: true } : parts[1] === 'mail' ? { name: 'einstellungen', mail: true } : { name: 'einstellungen' };
+    case 'einstellungen': {
+      if (parts[1] === 'unterschrift') return { name: 'einstellungen', unterschrift: true };
+      if (parts[1] === 'mail') return { name: 'einstellungen', mail: true };
+      const bereich = EINST_BEREICHE.find((b) => b === parts[1]);
+      return { name: 'einstellungen', ...(bereich ? { bereich } : {}) };
+    }
     default:
       return { name: 'projekte' };
   }
@@ -41,7 +56,7 @@ export function href(r: Route): string {
     case 'projekte':
       return '#/';
     case 'einstellungen':
-      return r.unterschrift ? '#/einstellungen/unterschrift' : r.mail ? '#/einstellungen/mail' : '#/einstellungen';
+      return '#/einstellungen' + (r.unterschrift ? '/unterschrift' : r.mail ? '/mail' : r.bereich ? '/' + r.bereich : '');
     default:
       return `#/${r.name}`;
   }

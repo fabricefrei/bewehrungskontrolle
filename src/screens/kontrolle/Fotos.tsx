@@ -30,7 +30,7 @@ export function FotosBereich({ k, offen }: { k: Pick<Kontrolle, 'id' | 'fotoGrup
   };
 
   return (
-    <section data-block="fotos" className="block fotos-bereich" aria-label="Fotos" style={{ maxWidth: 900, marginTop: 16 }}>
+    <section data-block="fotos" className="block fotos-bereich" aria-label="Fotos" style={{ marginTop: 16 }}>
       <div className="block-head" style={{ cursor: 'default' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h2 className="block-title">Fotos</h2>

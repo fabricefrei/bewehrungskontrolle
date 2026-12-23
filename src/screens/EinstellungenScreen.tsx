@@ -8,7 +8,8 @@ import { fmtTimestamp } from '../lib/format';
 import { shareOrDownload } from '../lib/share';
 import { sichern } from '../lib/sicherung';
 import { useToast } from '../ui/Toast';
-import { navigate } from '../ui/route';
+import { BEREICH_TITEL, navigate, type EinstBereich } from '../ui/route';
+import { useBreit } from '../ui/handy';
 import { bilderWaehlen, logoVerkleinern } from '../lib/bilder';
 import { Eingabe, Textbereich } from '../ui/Eingabe';
 import { useImport } from '../ui/useImport';
@@ -16,7 +17,6 @@ import { useImport } from '../ui/useImport';
 const PROFIL: [keyof Settings, string][] = [
   ['name', 'Name'],
   ['funktion', 'Funktion'],
-  ['email', 'Eigene E-Mail-Adresse (Empfänger)'],
 ];
 const FIRMA: [keyof Settings, string][] = [
   ['firma', 'Firmenname'],
@@ -28,8 +28,11 @@ const MODES: [Mode, string, string][] = [
   ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
 ];
 
-export function EinstellungenScreen({ settings }: { settings: Settings }) {
+/** Übersicht mit dem heutigen Stand; jeder Bereich ist eine eigene Seite (Tablet quer: daneben) */
+export function EinstellungenScreen({ settings, bereich }: { settings: Settings; bereich?: EinstBereich }) {
   const toast = useToast();
+  const breit = useBreit();
+  const fotoAnzahl = useLiveQuery(() => db.fotos.count(), []) ?? 0;
   const [persisted, setPersisted] = useState<boolean | null>(null);
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(false));
@@ -43,11 +46,11 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
     if (r !== 'cancelled') toast(r === 'downloaded' ? 'Setup-Datei wird heruntergeladen' : 'Setup-Datei exportiert');
   };
 
-  return (
-    <div className="content" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '36px 32px', alignContent: 'start' }}>
+  const seiten: Record<EinstBereich, React.ReactNode> = {
+    profil: (
       <Section title="Profil">
         {PROFIL.map(([k, label]) => (
-          <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} type={k === 'email' ? 'email' : 'text'} />
+          <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
         ))}
         {/* Zwei Geräte mit demselben Projekt vergäben sonst beide z.B. P1002-BK-001 */}
         <div className="field">
@@ -88,85 +91,76 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         </div>
       </Section>
 
-      <Section title="Firma">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div className="logo-box">{settings.logo ? <img src={settings.logo} alt="Firmenlogo" /> : <span style={{ fontWeight: 600, fontSize: 20 }}>{settings.firma || 'Logo'}</span>}</div>
-          <button
-            className="btn btn-secondary btn-48"
-            style={{ padding: '0 14px' }}
-            onClick={async () => {
-              const [f] = await bilderWaehlen();
-              if (!f) return;
-              try {
-                await updateSettings({ logo: await logoVerkleinern(f) });
-                toast('Logo gespeichert');
-              } catch {
-                toast('Bild konnte nicht gelesen werden');
-              }
-            }}
-          >
-            {settings.logo ? 'Logo ersetzen' : 'Logo wählen'}
-          </button>
-          {settings.logo && (
+    ),
+    firma: (
+      <>
+        <Section title="Firma">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div className="logo-box">{settings.logo ? <img src={settings.logo} alt="Firmenlogo" /> : <span style={{ fontWeight: 600, fontSize: 20 }}>{settings.firma || 'Logo'}</span>}</div>
             <button
-              className="btn btn-ghost btn-48"
-              onClick={() => {
-                const old = settings.logo;
-                updateSettings({ logo: undefined });
-                toast('Logo entfernt', () => updateSettings({ logo: old }));
+              className="btn btn-secondary btn-48"
+              style={{ padding: '0 14px' }}
+              onClick={async () => {
+                const [f] = await bilderWaehlen();
+                if (!f) return;
+                try {
+                  await updateSettings({ logo: await logoVerkleinern(f) });
+                  toast('Logo gespeichert');
+                } catch {
+                  toast('Bild konnte nicht gelesen werden');
+                }
               }}
             >
-              Entfernen
+              {settings.logo ? 'Logo ersetzen' : 'Logo wählen'}
             </button>
-          )}
-        </div>
-        {FIRMA.map(([k, label]) => (
-          <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
-        ))}
-        <div className="field">
-          <label htmlFor="st-hinweis" style={{ fontWeight: 500 }}>
-            Haftungshinweis
-          </label>
-          <Textbereich id="st-hinweis" className="input big" rows={5} placeholder="Text eurer Firma. Ohne Eintrag steht im Protokoll kein Haftungshinweis." value={settings.hinweis} onWert={set('hinweis')} />
-        </div>
-      </Section>
+            {settings.logo && (
+              <button
+                className="btn btn-ghost btn-48"
+                onClick={() => {
+                  const old = settings.logo;
+                  updateSettings({ logo: undefined });
+                  toast('Logo entfernt', () => updateSettings({ logo: old }));
+                }}
+              >
+                Entfernen
+              </button>
+            )}
+          </div>
+          {FIRMA.map(([k, label]) => (
+            <Field key={k} label={label} value={String(settings[k] ?? '')} onChange={set(k)} />
+          ))}
+          <div className="field">
+            <label htmlFor="st-hinweis" style={{ fontWeight: 500 }}>
+              Haftungshinweis
+            </label>
+            <Textbereich id="st-hinweis" className="input big" rows={5} placeholder="Text eurer Firma. Ohne Eintrag steht im Protokoll kein Haftungshinweis." value={settings.hinweis} onWert={set('hinweis')} />
+          </div>
+        </Section>
 
-      <Section title="Setup-Datei">
-        <p className="muted small" style={{ margin: 0 }}>
-          Firmenname, Adresse, Haftungshinweis, Logo und Häufige Mängel als Datei: einmal einrichten, exportieren und an alle weitergeben, die die App nutzen. Sie importieren die Datei hier. Name,
-          Unterschrift und Mail-Adresse sind nicht darin.
-        </p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doImport}>
-            Setup importieren
-          </button>
-          <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={setupExport}>
-            Setup exportieren
-          </button>
-        </div>
-      </Section>
+        <Section title="Setup-Datei">
+          <p className="muted small" style={{ margin: 0 }}>
+          Firmenangaben und Häufige Mängel als Datei an andere weitergeben, die die App nutzen. Persönliches (Name, Unterschrift, Mail) ist nicht darin.
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={doImport}>
+              Setup importieren
+            </button>
+            <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={setupExport}>
+              Setup exportieren
+            </button>
+          </div>
+        </Section>
 
-      <Section title="Versand">
-        <button className="setting-link" onClick={() => navigate({ name: 'einstellungen', mail: true })}>
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-            <span style={{ fontSize: 18, fontWeight: 500 }}>Mail an mich einrichten</span>
-            <span className="muted" style={{ fontSize: 15 }}>
-              Über das Teilen-Menü von Android
-            </span>
-          </span>
-          {settings.mailTestAt && (
-            <span className="pill" style={{ background: 'var(--ok-bg)', color: 'var(--ok-ink)', fontSize: 13 }}>
-              ✓ eingerichtet
-            </span>
-          )}
-          <i className="ph ph-caret-right" style={{ fontSize: 20 }} aria-hidden />
-        </button>
-      </Section>
-
+      </>
+    ),
+    sicherung: (
       <Section title="Sicherung">
         <p className="muted small" style={{ margin: 0 }}>
-          Alle Daten liegen nur auf diesem Gerät. Sicherung als JSON-Datei, z.B. per Mail an dich oder in einen Cloud-Ordner. Tablet und Handy haben getrennte Daten: zum Übertragen hier exportieren und auf dem anderen Gerät importieren (gleiche Einträge werden dort nach Rückfrage ersetzt). Fotos sind nicht in der Sicherung: sie werden über «Abschliessen und senden» geteilt oder gespeichert.
+          Alle Daten liegen nur auf diesem Gerät. Bewahre die Datei anderswo auf, z.B. per Mail an dich oder in einem Cloud-Ordner. Fotos sind nicht darin.
           {settings.lastBackup ? ' Letzte Sicherung gestartet: ' + fmtTimestamp(settings.lastBackup) + '.' : ' Noch keine Sicherung erstellt.'}
+        </p>
+        <p className="muted small" style={{ margin: 0 }}>
+          Vom Tablet aufs Handy oder umgekehrt: hier exportieren, auf dem anderen Gerät importieren.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn btn-secondary" style={{ height: 52, padding: '0 18px', fontSize: 16 }} onClick={() => sichern(toast)}>
@@ -199,13 +193,50 @@ export function EinstellungenScreen({ settings }: { settings: Settings }) {
         </div>
       </Section>
 
+    ),
+    fotos: (
       <Section title="Speicher (Fotos)">
         <Speicher settings={settings} />
       </Section>
 
-      <Section title="Darstellung" wide>
+    ),
+    darstellung: (
+      <Section title="Darstellung">
         <Choice options={MODES} value={settings.mode} onPick={(mode) => updateSettings({ mode })} />
       </Section>
+    ),
+  };
+  // Der heutige Stand steht gleich in der Übersicht: so muss man eine Seite nur öffnen, um etwas zu ändern
+  const zeilen: { id: EinstBereich | 'mail'; icon: string; titel: string; stand: string; offen?: boolean }[] = [
+    { id: 'profil', icon: 'ph-user', titel: BEREICH_TITEL.profil, stand: [settings.name || 'Name fehlt', settings.unterschrift ? 'Unterschrift gespeichert' : 'ohne Unterschrift'].join(' · '), offen: !settings.name.trim() },
+    { id: 'firma', icon: 'ph-buildings', titel: BEREICH_TITEL.firma, stand: [settings.firma || 'Firma fehlt', !settings.hinweis.trim() && 'ohne Haftungshinweis'].filter(Boolean).join(' · '), offen: !settings.firma.trim() },
+    { id: 'mail', icon: 'ph-paper-plane-tilt', titel: 'Mail an mich', stand: settings.email ? settings.email + (settings.mailTestAt ? ' · eingerichtet' : '') : 'Adresse fehlt', offen: !settings.email.trim() },
+    { id: 'sicherung', icon: 'ph-floppy-disk', titel: BEREICH_TITEL.sicherung, stand: settings.lastBackup ? 'zuletzt ' + fmtTimestamp(settings.lastBackup) : 'noch keine Sicherung', offen: !settings.lastBackup },
+    { id: 'fotos', icon: 'ph-camera', titel: BEREICH_TITEL.fotos, stand: fotoAnzahl === 1 ? '1 Foto auf dem Gerät' : fotoAnzahl + ' Fotos auf dem Gerät' },
+    { id: 'darstellung', icon: 'ph-sun', titel: BEREICH_TITEL.darstellung, stand: MODES.find(([m]) => m === settings.mode)?.[1] ?? 'Dunkel' },
+  ];
+  // Tablet quer: Übersicht und Seite nebeneinander
+  const aktiv = bereich ?? (breit ? 'profil' : undefined);
+
+  return (
+    <div className={'content einst' + (breit ? ' geteilt' : '')}>
+      {(breit || !aktiv) && (
+        <nav className="karte einst-liste" aria-label="Bereiche der Einstellungen">
+          {zeilen.map((z) => (
+            <button key={z.id} className="einst-zeile" aria-current={z.id === aktiv ? 'page' : undefined} onClick={() => navigate(z.id === 'mail' ? { name: 'einstellungen', mail: true } : { name: 'einstellungen', bereich: z.id }, breit && !!bereich && z.id !== 'mail')}>
+              <i className={'ph ' + z.icon} style={{ fontSize: 24 }} aria-hidden />
+              <span className="zeile-text">
+                <span style={{ fontSize: 18, fontWeight: 500 }}>{z.titel}</span>
+                <span className={z.offen ? undefined : 'muted'} style={{ fontSize: 15, ...(z.offen ? { color: 'var(--warn-ink)' } : {}) }}>
+                  {z.stand}
+                </span>
+              </span>
+              <i className="ph ph-caret-right muted" style={{ fontSize: 20 }} aria-hidden />
+            </button>
+          ))}
+        </nav>
+      )}
+      {aktiv && <div className="einst-seite">{seiten[aktiv]}</div>}
       {importDialog}
     </div>
   );
@@ -250,23 +281,23 @@ function Choice<T extends string>({ options, value, onPick }: { options: [T, str
   );
 }
 
-function Section({ title, wide, children }: { title: string; wide?: boolean; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 14, gridColumn: wide ? '1 / -1' : undefined }}>
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <h3 style={{ paddingBottom: 10, borderBottom: 'var(--bw) solid var(--color-divider)' }}>{title}</h3>
       {children}
     </section>
   );
 }
 
-function Field({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const id = 'st-' + label.replace(/\W+/g, '-');
   return (
     <div className="field">
       <label htmlFor={id} style={{ fontWeight: 500 }}>
         {label}
       </label>
-      <Eingabe id={id} className="input big" type={type} value={value} onWert={onChange} />
+      <Eingabe id={id} className="input big" value={value} onWert={onChange} />
     </div>
   );
 }
@@ -309,8 +340,7 @@ function Speicher({ settings }: { settings: Settings }) {
   return (
     <>
       <p className="muted small" style={{ margin: 0 }}>
-        Fotos sind nicht Teil des Protokolls und liegen nur in der App. Sind sie an eine App übergeben, fragt die Startseite nach
-        der Frist, ob du sie löschen willst. Ohne deine Zustimmung wird kein Foto gelöscht.
+        Fotos liegen nur auf diesem Gerät. Nach dem Senden fragt die Startseite nach der Frist, ob du sie löschen willst. Von selbst wird keines gelöscht.
       </p>
       <div className="field">
         <label htmlFor="st-frist" style={{ fontWeight: 500 }}>

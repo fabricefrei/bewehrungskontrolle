@@ -20,10 +20,11 @@ const draw = async (loc, dy = 0) => {
   await page.mouse.up();
 };
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 // Logo
+await page.goto(B + '#/einstellungen/firma');
 const [lc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Logo wählen' }).click()]);
 await lc.setFiles(HERE + '../public/icon-512.png');
 await page.getByAltText('Firmenlogo').waitFor();
@@ -34,7 +35,7 @@ await page.screenshot({ path: out + '/40-einstellungen.png' });
 
 await page.goto(B + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 

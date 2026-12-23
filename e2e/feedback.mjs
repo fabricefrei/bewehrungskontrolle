@@ -48,10 +48,11 @@ const zipEintraege = (buf) => {
   return r;
 };
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 await page.getByText('Importiert').waitFor();
+await page.goto(B + '#/einstellungen/firma');
 
 // 9: Cursor springt beim Ändern nicht ans Ende (Firmenadresse, Projektname)
 const adr = page.getByLabel('Adresse (PDF-Fusszeile)');
@@ -84,7 +85,7 @@ step('9: Tippen mitten im Text (Adresse, Projektname): Cursor bleibt, Wert gespe
 const neueKontrolle = async (objekt, bauteil) => {
   await page.goto(B + '#/projekt/p1');
   await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-  await page.locator('#nk-obj').selectOption(objekt);
+  await page.getByRole('radio', { name: objekt }).click();
   await page.locator('#nk-bt').fill(bauteil);
   await page.getByRole('button', { name: 'Kontrolle starten' }).click();
   await page.locator('.ed-bar').waitFor();
@@ -266,8 +267,8 @@ expect(sh.files[1].size === readFileSync(HERE + 'foto1.jpg').length, 'Original n
 // Nach dem Senden bleibt die Ansicht gleich: «Später senden» legt es wieder unter «Zu senden»
 await page.locator('.versand').getByRole('button', { name: /^Später senden/ }).click();
 await page.waitForFunction(() => location.hash === '#/projekt/p1');
-await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByText('zu senden', { exact: true }).waitFor();
-await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByRole('button', { name: 'Nochmals senden' }).click();
+await page.locator('.list-item', { hasText: 'Decke 1.OG' }).getByText('noch nicht gesendet', { exact: true }).waitFor();
+await page.locator('.list-item', { hasText: 'Decke 1.OG' }).locator('.zeile-haupt').click();
 await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'Protokoll senden');
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).waitFor();
 await page.goto(B + '#/');
@@ -287,7 +288,7 @@ const datum = loesch.getDate() + '.' + (loesch.getMonth() + 1) + '.';
 await page.locator('.versand').getByText('2 Fotos · übergeben, löschen ab ' + datum).waitFor();
 await page.goto(B + '#/projekt/p1');
 await page.getByText('2 Fotos · übergeben, löschen ab ' + datum).waitFor();
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/fotos');
 const sp = page.locator('.speicher-zeile').first();
 await sp.getByText('P1002-BK-001 · Decke 1.OG').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
@@ -300,7 +301,7 @@ await page.screenshot({ path: out + '/feedback/speicher.png', fullPage: true });
 await page.goto(erste);
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.getByRole('alert').getByText('Könnte für eine Mail zu gross sein').waitFor();
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/fotos');
 await page.getByLabel('Warnung bei Mails über (MB)').fill('15');
 step('11: Übergeben → «löschen ab ' + datum + '» in Versand und Liste; Speicher: «Nicht löschen»; Warnung über der Mail-Grenze');
 
@@ -332,7 +333,7 @@ const alt = page.getByRole('region', { name: 'Alte Fotos' });
 await alt.getByText('2 ältere Fotos löschen?').waitFor();
 await alt.getByRole('button', { name: 'Löschen' }).click();
 await page.getByText('Fotos gelöscht').waitFor();
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/fotos');
 await page.getByText('1 Foto', { exact: true }).waitFor();
 expect((await page.locator('.speicher-zeile').count()) === 1, 'Speicher-Zeilen: ' + (await page.locator('.speicher-zeile').count()));
 await page.locator('.speicher-zeile').getByText('noch nicht gesendet').waitFor();
@@ -349,6 +350,7 @@ seed.kontrollen = [
   },
 ];
 writeFileSync(out + '/feedback/alt.json', JSON.stringify(seed));
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc3] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc3.setFiles(out + '/feedback/alt.json');
 // Das Projekt gibt es schon: der Import fragt nach, bevor er es ersetzt

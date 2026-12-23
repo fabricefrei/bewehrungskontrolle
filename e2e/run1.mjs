@@ -14,6 +14,7 @@ const step = (s) => console.log('✓', s);
 await page.goto(process.env.BASE || 'http://localhost:4173/');
 // Sicherung importieren über Einstellungen
 await page.getByRole('button', { name: 'Einstellungen' }).click();
+await page.locator('.einst-zeile', { hasText: 'Sicherung' }).click();
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
 await page.getByText('Importiert: 1 Projekt(e)').waitFor();
@@ -22,7 +23,7 @@ step('Sicherung importiert');
 await page.getByRole('button', { name: 'Projekte', exact: true }).click();
 await page.getByText('Lindenareal 3').first().click();
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.locator('#nk-plan').fill('PL-201');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
@@ -120,7 +121,7 @@ step('Sprungliste springt und schliesst');
 
 const kUrl = page.url();
 // Hell & Sonnenlicht
-await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/einstellungen');
+await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/einstellungen/darstellung');
 await page.getByRole('button', { name: /^Sonnenlicht/ }).click();
 await page.goto(kUrl);
 await page.getByText(/von 9 Punkten geprüft/).waitFor();

@@ -1,5 +1,7 @@
 # Baukontrolle App – Designentscheidungen
 
+> Neuer und vorrangig: Überarbeitung vom 22.12.2026 in `UEBERGABE.md`, Abschnitt 14 (Navigation im Querformat, Einstellungen, Häufige Mängel, Listen, Farbe der Anmerkung).
+
 Stand: 13.10.2026 · Prototyp: `Baukontrolle-v2.dc.html` · Offline-Version: `Baukontrolle Prototyp.html`
 
 ## Grundlagen

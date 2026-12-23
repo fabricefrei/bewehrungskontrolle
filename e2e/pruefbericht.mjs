@@ -24,7 +24,7 @@ async function neu({ viewport = { width: 820, height: 1180 }, leer = false } = {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()));
-  await page.goto(B + '#/einstellungen');
+  await page.goto(B + '#/einstellungen/sicherung');
   if (!leer) {
     const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
     await fc.setFiles(out + '/seed.json');
@@ -47,7 +47,7 @@ const dialogAuf = async (page) => {
 };
 const start = async (page, bauteil) => {
   await dialogAuf(page);
-  await page.locator('#nk-obj').selectOption('Haus 8');
+  await page.getByRole('radio', { name: 'Haus 8' }).click();
   await page.locator('#nk-bt').fill(bauteil);
   await page.getByRole('dialog').getByRole('button', { name: 'Kontrolle starten' }).click();
   await page.locator('.ed-bar').waitFor();
@@ -99,7 +99,7 @@ await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
 await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
 await page.waitForTimeout(200);
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke');
 await page.getByRole('dialog').getByRole('button', { name: 'Kontrolle starten' }).click();
 await page.locator('.ed-bar').waitFor();
@@ -122,7 +122,7 @@ step('19: «Inhalt» schliesst per Zurück; Durchsicht → Editor → Projekt �
 
 // ---------- 6: Temperatur ----------
 await page.goto(B + '#/projekt/p1');
-await page.getByRole('button', { name: 'Öffnen' }).click();
+await page.locator('.zeile-haupt').click();
 await page.locator('.ed-bar').waitFor();
 const cdp = await page.context().newCDPSession(page);
 const wisch = async (von, nach) => {
@@ -141,7 +141,8 @@ const vorher = await page.locator('.ed-scroll').evaluate((e) => e.scrollTop);
 await wisch([g.x + g.width * 0.8, g.y + 24], [g.x + g.width * 0.8 + 3, g.y - 250]);
 expect((await temp()) === 'nicht erfasst', 'Scrollen setzte ' + (await temp()));
 expect((await page.locator('.ed-scroll').evaluate((e) => e.scrollTop)) > vorher + 50, 'Wischen über den Regler scrollte nicht');
-// Erst weiter, wenn das Scrollen ausgelaufen ist
+// Regler in die Mitte holen (sonst liegt er je nach Schwung unter der Kopfzeile) und warten, bis das Scrollen ausgelaufen ist
+await page.locator('.temp-griff').evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
 for (let alt = NaN; g.y !== alt; ) {
   alt = g.y;
   await page.waitForTimeout(300);
@@ -197,8 +198,8 @@ step('3, 9, 22: Widerspruch gemeldet, keine Massnahme vorausgewählt, «vollstä
 await page.locator('[data-block="projekt"] .block-summary').click();
 await page.getByLabel('Kontrolliert durch').fill('A. Andere');
 await zurUnterschrift(page);
-expect((await page.getByRole('button', { name: /Meine Unterschrift einsetzen|Hinterlegte Unterschrift/ }).count()) === 0, 'Eigene Unterschrift bei fremdem Namen angeboten');
 await page.getByText('Kontrolliert durch A. Andere: bitte von Hand unterschreiben').waitFor();
+expect((await page.getByRole('button', { name: /Meine Unterschrift einsetzen|Hinterlegte Unterschrift/ }).count()) === 0, 'Eigene Unterschrift bei fremdem Namen angeboten');
 await page.getByRole('button', { name: 'Zurück zur Bearbeitung' }).click();
 await page.locator('.ed-bar').waitFor();
 await page.locator('[data-block="projekt"]').getByLabel('Kontrolliert durch').or(page.locator('[data-block="projekt"] .block-summary')).first().click();
@@ -214,7 +215,7 @@ await page.goto(B + '#/projekt/p1/einstellungen');
 await page.getByLabel('Unternehmer').fill('GANZ ANDERE AG');
 await page.getByLabel('Projektname').fill('Neuer Name');
 await page.waitForTimeout(400);
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/firma');
 await page.getByLabel('Firmenname').fill('Andere Firma');
 await page.waitForTimeout(400);
 await page.goto(url + '/durchsicht');
@@ -223,7 +224,7 @@ expect(blatt.includes('ARGE Muster Bau AG') && blatt.includes('Lindenareal 3') &
 step('1: Nach der Unterschrift des Poliers ändern Projekt und Firma das Protokoll nicht mehr');
 await page.getByRole('button', { name: 'Zurück zur Bearbeitung' }).click();
 await page.getByRole('button', { name: 'Speichern und bearbeiten' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent?.endsWith('Rev. 1'));
+await page.waitForFunction(() => document.querySelector('.topbar-unter')?.textContent?.includes(' Rev. 1'));
 await page.goBack();
 await page.waitForTimeout(300);
 await page.goto(url);
@@ -232,7 +233,7 @@ expect(blatt.includes('ERSETZT DURCH REV. 1') && !blatt.includes('ENTWURF') && b
 await page.screenshot({ path: out + '/08-ersetzt.png' });
 step('8: Die ersetzte Fassung trägt «ERSETZT DURCH REV. 1» statt «ENTWURF»');
 await page.goto(B + '#/projekt/p1');
-await page.locator('.list-item', { hasText: 'Rev. 1' }).getByRole('button', { name: 'Öffnen' }).click();
+await page.locator('.list-item', { hasText: 'Rev. 1' }).locator('.zeile-haupt').click();
 await page.locator('.ed-bar').waitFor();
 await zurUnterschrift(page);
 blatt = await page.locator('.blatt').innerText();
@@ -269,7 +270,7 @@ for (let i = 0; i < 6; i++) await page.keyboard.press('Backspace');
 await page.getByLabel('Projektname').click();
 await page.waitForTimeout(300);
 expect((await db(page, 'projekte'))[0].nr === 'P1002', 'Nummer nach Löschen mit der Tastatur: ' + (await db(page, 'projekte'))[0].nr);
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/profil');
 await page.getByLabel('Kürzel in der Protokollnummer').fill('ms-t');
 await page.getByText('P1002-BK-MST-001').waitFor();
 await page.waitForTimeout(300);
@@ -289,7 +290,7 @@ await si.getByText('Noch keine Sicherung').waitFor();
 await page.screenshot({ path: out + '/11-sicherung.png' });
 const [d1] = await Promise.all([page.waitForEvent('download'), si.getByRole('button', { name: 'Jetzt sichern' }).click()]);
 await si.waitFor({ state: 'detached' });
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 await page.waitForTimeout(1100);
 const [d2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Sicherung exportieren' }).click()]);
 await page.getByText('Sicherung wird heruntergeladen').waitFor();
@@ -308,7 +309,7 @@ const m = await page.locator('.list-menu').boundingBox();
 const leiste = await page.locator('.tabbar').boundingBox();
 expect(m.y + m.height <= leiste.y + 1, `Menü bis ${m.y + m.height}, sichtbar bis ${leiste.y}`);
 await page.goto(B + '#/projekt/p1');
-await page.locator('.list-item').first().getByRole('button', { name: 'Öffnen' }).click();
+await page.locator('.list-item').first().locator('.zeile-haupt').click();
 await zurUnterschrift(page);
 expect(await page.locator('.topbar-title').evaluate((e) => e.scrollWidth <= e.clientWidth), 'Titel am Handy abgeschnitten');
 step('23, 24: Das Menü ⋯ geht im sichtbaren Bereich auf; der Titel passt am Handy');
@@ -317,7 +318,7 @@ await page.context().close();
 // ---------- 2, 14: ohne Firma und Haftungshinweis ----------
 page = await neu({ leer: true });
 await page.goto(B + '#/');
-await page.getByRole('region', { name: 'Einrichten' }).getByText('Haftungshinweis eintragen').waitFor();
+await page.getByRole('region', { name: 'Einrichten' }).getByText('Firma und Haftungshinweis eintragen').waitFor();
 await page.getByRole('button', { name: 'Neues Projekt' }).click();
 await page.getByLabel('Projekt', { exact: true }).fill('Test');
 await page.getByLabel('Projektnummer').fill('P1');
@@ -341,7 +342,7 @@ await verdeckt(page, true);
 await verdeckt(zweites, false);
 await page.locator('.app').waitFor({ state: 'detached' });
 await zweites.getByText('Test', { exact: true }).click();
-await zweites.locator('.list-item').getByRole('button', { name: 'Öffnen' }).click();
+await zweites.locator('.list-item').locator('.zeile-haupt').click();
 await zweites.locator('[data-block="projekt"] .block-summary').click();
 await zweites.getByLabel('Bauteil').fill('Im zweiten Fenster');
 await zweites.waitForTimeout(700);

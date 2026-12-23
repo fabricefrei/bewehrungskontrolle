@@ -68,9 +68,12 @@ expect(s.maengel.u1.includes('Mangel aus Setup') && s.maengel.u1.includes('Abst�
 step('Setup: Import von der Startseite mit Rückfrage; Firma, Adresse, Haftungshinweis, Logo übernommen, Mängel ergänzt, Persönliches unberührt');
 
 // ---------- Setup-Datei: Export in den Einstellungen ----------
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/profil');
 await page.getByLabel('Name', { exact: true }).fill('P. Tester');
+await page.goto(B + '#/einstellungen/mail');
 await page.getByLabel('Eigene E-Mail-Adresse (Empfänger)').fill('p.tester@test.example');
+await page.waitForTimeout(300);
+await page.goto(B + '#/einstellungen/firma');
 await page.getByLabel('Firmenname').click();
 await page.waitForTimeout(300);
 await page.getByRole('heading', { name: 'Setup-Datei' }).scrollIntoViewIfNeeded();
@@ -106,6 +109,8 @@ await page.getByRole('button', { name: 'Projekte verwalten' }).click();
 await waehle(page.getByRole('button', { name: 'Importieren' }), out + '/projekt.json');
 await page.getByRole('dialog').getByText('Projekt importieren?').waitFor();
 await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+// goto ändert die Adresse an der App vorbei: erst weiter, wenn der Eintrag des Dialogs aus dem Verlauf weg ist
+await page.waitForFunction(() => history.state?.dialog == null);
 step('Projekt-Datei: Import mit Polier, eigenem Logo und Häufigen Mängeln; beim zweiten Mal Rückfrage «Projekt importieren?»');
 
 await page.goto(B + '#/projekt/px/einstellungen');

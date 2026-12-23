@@ -23,12 +23,13 @@ const draw = async (loc) => {
 const order = () => page.locator('[data-block]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
 const title = () => page.locator('.topbar-title').innerText();
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed2.json');
 await page.getByText('Importiert').waitFor();
-const sec = await page.locator('section h3').allInnerTexts();
-expect(sec.join('|') === 'Profil|Firma|Setup-Datei|Versand|Sicherung|Speicher (Fotos)|Darstellung', 'Einstellungen: ' + sec.join('|'));
+await page.goto(B + '#/einstellungen');
+const sec = await page.locator('.einst-zeile .zeile-text > :first-child').allInnerTexts();
+expect(sec.join('|') === 'Profil und Unterschrift|Firma und Logo|Mail an mich|Sicherung|Fotos und Speicher|Darstellung', 'Einstellungen: ' + sec.join('|'));
 expect((await page.getByText('Protokoll-Editor').count()) === 0, 'Layout-Wahl noch vorhanden');
 await page.screenshot({ path: out + '/app/50-einstellungen.png' });
 step('Einstellungen wie Prototyp: ' + sec.join(', ') + '; keine Layout-Wahl');
@@ -52,7 +53,7 @@ step('Projekt-Export über das Teilen-Menü');
 // Editor
 await page.goto(B + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 await page.getByText(/Punkten geprüft/).waitFor();
@@ -126,7 +127,7 @@ step('Kontrolle durch ohne «Vertreten durch»; Polier unterschreibt');
 await page.getByRole('button', { name: 'Zurück zur Bearbeitung' }).click();
 await page.getByText('Die unterschriebene Version wird als «P1002-BK-001» gespeichert').waitFor();
 await page.getByRole('button', { name: 'Speichern und bearbeiten' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent === 'P1002-BK-001 Rev. 1');
+await page.waitForFunction(() => document.querySelector('.topbar-unter')?.textContent === 'P1002-BK-001 Rev. 1 · Lindenareal 3');
 expect(!(await page.getByText('Vom Polier unterschrieben. Zum Ändern').count()), 'Rev. 1 ist gesperrt');
 step('Zurück nach Unterschrift: Version gespeichert, Bearbeitung in «Rev. 1» ohne Unterschriften');
 const revUrl = page.url();
@@ -163,7 +164,7 @@ step('Senden ohne Pendenzen im Text; PDF eine Seite');
 await page.goto(B + '#/einstellungen/mail');
 await page.getByRole('button', { name: 'Test-PDF senden' }).click();
 await page.goto(B + '#/einstellungen');
-await page.getByText('✓ eingerichtet').waitFor();
+await page.getByText('· eingerichtet').waitFor();
 step('«Mail an mich einrichten» zeigt nach dem Test «eingerichtet»');
 
 // Löschen mit Rückfrage

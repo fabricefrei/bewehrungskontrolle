@@ -289,3 +289,25 @@ Grundlage: Durchsicht des Codes und Test im Android-Emulator (Tablet und Smartph
 | 25 | App drehte trotz Drehsperre | `orientation` aus dem Manifest entfernt; wirkt auf installierten Apps erst, wenn Android das Manifest neu geladen hat |
 
 Am Gerät noch zu bestätigen: 17 (Fotos teilen), 18 und 25.
+
+## 14. Design-Überarbeitung vom 22.12.2026
+
+Massstab: pro Seite eine klare Hauptaktion, zuerst die Arbeit, dann das Nachschlagen. Neuer als `design/Designentscheidungen.md` und die Abschnitte 5 und 10–13, geht dort vor. `e2e/gestaltung.mjs` prüft die Punkte.
+
+| Seite | Vorher | Jetzt |
+|---|---|---|
+| Kopfzeile | Protokollnummer als Titel, am Handy zwei Zeilen, «gespeichert» überall | Bauteil als Titel, Nummer und Projekt klein darunter (`.topbar-unter`); am Handy eine Zeile; «gespeichert» nur im Protokoll |
+| Startseite | «Einrichten» mit erledigten Punkten zuoberst; angefangene Kontrolle nur über das Projekt erreichbar | «Weiterarbeiten» (letzte 3) und «Zu senden» zuerst; «Einrichten» zeigt nur, was fehlt |
+| Projekt | Projektangaben und Poliere vor der Hauptaktion; bis zu drei Knöpfe pro Zeile | «Neue Kontrolle» zuoberst; Objekte und Poliere aufklappbar; ein Knopf pro Zeile (Öffnen, Starten, Senden oder PDF), Rest im Menü ⋯; 5 abgeschlossene, dann «Alle anzeigen» |
+| Neue Kontrolle | Auswahlliste für das Objekt | bis 6 Objekte als Knöpfe mit Polier |
+| Editor | Projekt und Bauteil doppelt; Status ◐ kaum sichtbar | Fortschritt in einer Zeile; Status als Icon, «vollständig» zurückhaltend; Anmerkung in Orange statt Violett; zugeklappte Blöcke kompakt |
+| Unterschrift | fünf Knöpfe, am Handy auf drei Zeilen | Rückgängig/Löschen am Feld, erst nach dem ersten Strich |
+| Senden | «Senden» und «Zum Projekt» beide gefüllt, langer Text, Auswahl auch ohne Fotos | eine Hauptaktion; Auswahl nur mit Fotos |
+| Häufige Mängel | 9 Listen mit 9 Eingabefeldern | Übersicht mit Anzahl, ein Prüfpunkt aufgeklappt |
+| Einstellungen | eine lange Seite | Übersicht mit heutigem Stand, Unterseiten `#/einstellungen/profil|firma|sicherung|fotos|darstellung`; Mail-Adresse nur unter «Mail an mich» |
+| Querformat (ab 1000 px, `useBreit()`) | Inhalt links, rechts leer | Navigation links, Inhalt mittig, «Inhalt» fest neben dem Protokoll, Einstellungen zweigeteilt |
+| Modus Hell | Karten kaum vom Grund zu unterscheiden | weisse Karten mit Rand auf hellem Grund |
+
+Unverändert: PDF, Reihenfolge der Blöcke, Begriffe, Violett als Akzent, drei Farbmodi, Dunkel als Standard.
+
+Dabei behoben: Das Protokollblatt stand beim Öffnen kurz ohne Projektangaben da (`App.tsx`, `kBereit`). «Speichern und bearbeiten» konnte auf langsamen Geräten einen Screen zu weit zurückführen, weil Dialog und Navigation je ein «Zurück» auslösten (`route.ts`, `unterwegs`); die Revision war dabei immer gespeichert.

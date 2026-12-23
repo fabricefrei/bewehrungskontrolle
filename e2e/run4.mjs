@@ -24,10 +24,11 @@ const sign = async () => {
   await page.mouse.up();
 };
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
-await page.getByRole('button', { name: 'Mail an mich einrichten' }).click();
+await page.goto(B + '#/einstellungen');
+await page.getByRole('button', { name: /^Mail an mich/ }).click();
 await page.getByLabel('Eigene E-Mail-Adresse (Empfänger)').fill('ich@firma.ch');
 await page.getByRole('button', { name: 'Test-PDF senden' }).click();
 await page.waitForFunction(() => window.__shares.length === 1);
@@ -38,7 +39,7 @@ step('Mail einrichten: Adresse gespeichert, Test-PDF geteilt (' + sh.files[0].si
 
 await page.goto(B + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.locator('#nk-plan').fill('PL-201');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
@@ -88,7 +89,7 @@ step('PDF ansehen + speichern: Download ' + dl.suggestedFilename() + ' ist ein g
 
 // Firmenangaben sind eingefroren
 const kUrl = page.url().replace('/pdf', '');
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/firma');
 await page.getByLabel('Firmenname').fill('Andere Firma GmbH');
 const firmaGespeichert = await page.evaluate((id) => new Promise((res) => {
   const r = indexedDB.open('baukontrolle');
@@ -100,9 +101,9 @@ step('Firmenangaben beim Abschluss eingefroren (spätere Änderung wirkt nicht)'
 
 // Revision
 await page.getByRole('button', { name: 'Korrigieren (Rev. 1)' }).click();
-await page.waitForFunction(() => document.querySelector('.topbar-title')?.textContent?.endsWith('Rev. 1'));
+await page.waitForFunction(() => document.querySelector('.topbar-unter')?.textContent?.includes(' Rev. 1'));
 expect(page.url().match(/#\/kontrolle\/[^/]+$/), 'Editor nicht geöffnet');
-expect((await page.locator('.topbar-title').innerText()).endsWith('-BK-001 Rev. 1'), 'Titel: ' + (await page.locator('.topbar-title').innerText()));
+expect((await page.locator('.topbar-unter').innerText()).includes('-BK-001 Rev. 1'), 'Titel: ' + (await page.locator('.topbar-title').innerText()));
 await page.goto(B + '#/projekt/p1');
 await page.locator('.list-item', { hasText: 'Rev. 1' }).first().waitFor();
 const listTxt = await page.locator('.content').innerText();
@@ -111,6 +112,7 @@ expect(heads.map((h) => h.replace(/\s+/g, ' ')).join('|') === 'Entwürfe 1|Abges
 step('Korrigieren: Rev. 1 als Entwurf, Original bleibt abgeschlossen');
 
 // Liste: Senden und Als Basis
+await page.getByRole('button', { name: 'Weitere Aktionen' }).last().click();
 await page.getByRole('button', { name: 'Nochmals senden' }).click();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).waitFor();
 await page.goBack();

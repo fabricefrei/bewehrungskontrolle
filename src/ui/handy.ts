@@ -1,14 +1,17 @@
 import { useSyncExternalStore } from 'react';
 
-// Handy-Format: schmaler als 600 px (Hochformat). Passt zu den CSS-Regeln @media (max-width: 600px) in app.css.
-const QUERY = '(max-width: 600px)';
+// Formate: passen zu den CSS-Regeln @media (max-width: 600px) und @media (min-width: 1000px) in app.css.
+const medium = (query: string) => {
+  const subscribe = (cb: () => void) => {
+    const mq = window.matchMedia(query);
+    mq.addEventListener('change', cb);
+    return () => mq.removeEventListener('change', cb);
+  };
+  return () => useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+};
 
-function subscribe(cb: () => void) {
-  const mq = window.matchMedia(QUERY);
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-}
+/** Handy-Format: schmaler als 600 px (Hochformat) */
+export const useHandy = medium('(max-width: 600px)');
 
-export function useHandy(): boolean {
-  return useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches);
-}
+/** Tablet quer oder PC: Platz für eine Liste neben dem Inhalt */
+export const useBreit = medium('(min-width: 1000px)');

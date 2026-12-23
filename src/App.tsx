@@ -5,7 +5,7 @@ import type { Mode } from './data/model';
 import { fotosAufraeumen } from './lib/fotos';
 import { useToast } from './ui/Toast';
 import { applyTheme } from './styles/themes';
-import { goBack as routeBack, navigate, useRoute, zurueck, type Route } from './ui/route';
+import { BEREICH_TITEL, goBack as routeBack, navigate, useRoute, zurueck, type Route } from './ui/route';
 import { Fehlergrenze, NeuLaden } from './ui/Fehler';
 import { useSpeicherStand } from './ui/status';
 import { ProjekteScreen } from './screens/ProjekteScreen';
@@ -18,6 +18,7 @@ import { PdfScreen } from './screens/PdfScreen';
 import { MailScreen } from './screens/MailScreen';
 import { MaengelScreen } from './screens/MaengelScreen';
 import { EinstellungenScreen } from './screens/EinstellungenScreen';
+import { useBreit } from './ui/handy';
 
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine);
@@ -64,6 +65,7 @@ export default function App() {
   const route = useRoute();
   const toast = useToast();
   const online = useOnline();
+  const breit = useBreit();
   const neueVersion = useNeueVersion();
   const speicher = useSpeicherStand();
   const settings = useLiveQuery(() => db.settings.get('settings'), []) ?? DEFAULT_SETTINGS;
@@ -72,7 +74,11 @@ export default function App() {
   const kontrolleQ = useLiveQuery(() => (route.name === 'kontrolle' ? db.kontrollen.get(route.id) : undefined), [route]);
   // useLiveQuery liefert beim Wechsel kurz noch das vorherige Ergebnis: nur die Kontrolle der aktuellen Route verwenden
   const kontrolle = route.name === 'kontrolle' && kontrolleQ?.id === route.id ? kontrolleQ : undefined;
-  const kProjektJetzt = useLiveQuery(() => (kontrolle ? db.projekte.get(kontrolle.projektId) : undefined), [kontrolle?.projektId]);
+  const pid = kontrolle?.projektId;
+  const kProjektQ = useLiveQuery(async () => (pid ? { pid, projekt: await db.projekte.get(pid) } : undefined), [pid]);
+  // Erst zeigen, wenn das Projekt geladen ist: sonst stünde das Protokoll kurz ohne Projektangaben da
+  const kBereit = !!pid && kProjektQ?.pid === pid;
+  const kProjektJetzt = kBereit ? kProjektQ.projekt : undefined;
   // Unterschriebene Protokolle zeigen die festgehaltenen Projektangaben. Gleiches Objekt, solange sich nichts ändert (sonst entstünde das PDF neu).
   const stand = JSON.stringify(kontrolle?.abschluss?.projekt);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,6 +99,8 @@ export default function App() {
   const tabsOn = route.name !== 'kontrolle' && !(route.name === 'einstellungen' && route.unterschrift);
 
   let title = 'Projekte';
+  // Zweite Zeile im Titel, z.B. Protokollnummer und Projekt
+  let unter = '';
   // Zurück-Knopf: Ziel und Beschriftung; «schritt» geht genau einen Schritt zurück (dorthin, woher man kam)
   let back: [Route, string, 'schritt'?] | null = null;
   let body: React.ReactNode = null;
@@ -103,6 +111,7 @@ export default function App() {
       break;
     case 'projekt':
       title = projekt?.name ?? '';
+      if (projekt) unter = route.settings ? 'Projekt-Einstellungen' : [projekt.nr, projekt.unt].filter(Boolean).join(' · ');
       back = [{ name: 'projekte' }, 'Projekte'];
       body = projekt ? <ProjektScreen projekt={projekt} settingsOpen={!!route.settings} /> : null;
       break;
@@ -112,9 +121,12 @@ export default function App() {
       const view = closed && route.view !== 'pdf' ? 'durchsicht' : route.view;
       const editor: Route = { name: 'kontrolle', id: route.id };
       const projektBack: [Route, string] = kontrolle ? [{ name: 'projekt', id: kontrolle.projektId }, 'Projekt'] : [{ name: 'projekte' }, 'Projekte'];
-      title = kontrolle?.bk ?? '';
+      // Das Bauteil sagt mehr als die Nummer: es steht gross, die Nummer mit dem Projekt darunter
+      title = kontrolle ? [kProjekt?.objOn && kontrolle.objekt, kontrolle.bauteil || 'Bauteil offen'].filter(Boolean).join(' · ') : '';
+      const nummer = kontrolle?.bk ?? '';
+      unter = [nummer, kProjekt?.name].filter(Boolean).join(' · ');
       back = projektBack;
-      if (!kontrolle) break;
+      if (!kontrolle || !kBereit) break;
       if (view === 'pdf') {
         title = 'PDF-Vorschau';
         back = closed ? [editor, 'Protokoll'] : [editor, 'Bearbeiten'];
@@ -152,8 +164,9 @@ export default function App() {
         body = <MailScreen settings={settings} />;
         break;
       }
-      title = 'Einstellungen';
-      body = <EinstellungenScreen settings={settings} />;
+      title = route.bereich && !breit ? BEREICH_TITEL[route.bereich] : 'Einstellungen';
+      if (route.bereich && !breit) back = [{ name: 'einstellungen' }, 'Einstellungen'];
+      body = <EinstellungenScreen settings={settings} bereich={route.bereich} />;
       break;
   }
 
@@ -172,15 +185,18 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={'app' + (tabsOn ? ' mit-tabs' : '')}>
       <header className={'topbar' + (back ? ' mit-zurueck' : '')}>
         {back && (
-          <button className="btn btn-ghost" onClick={goBack} style={{ height: 48, fontSize: 17, padding: '0 10px', gap: 4 }}>
-            <i className="ph ph-caret-left" style={{ fontSize: 22 }} aria-hidden />
-            {back[1]}
+          <button className="btn btn-ghost zurueck-btn" aria-label={back[1]} onClick={goBack}>
+            <i className="ph ph-caret-left" style={{ fontSize: 24 }} aria-hidden />
+            <span className="nur-gross">{back[1]}</span>
           </button>
         )}
-        <div className="topbar-title">{title}</div>
+        <div className="topbar-text">
+          <div className="topbar-title">{title}</div>
+          {unter && <div className="topbar-unter muted">{unter}</div>}
+        </div>
         <button className="modus-btn" aria-label={`Darstellung: ${modus[2]}. Tippen wechselt zu ${modusDanach[2]}`} title={`Darstellung: ${modus[2]}`} onClick={modusWechseln}>
           <i className={'ph ' + modus[1]} aria-hidden />
         </button>
@@ -196,10 +212,13 @@ export default function App() {
             <span className="nur-gross">nicht gespeichert</span>
           </span>
         ) : (
+          // Ausserhalb des Protokolls gibt es im Normalfall nichts zu melden
+          (route.name === 'kontrolle' || speicher === 'speichert') && (
           <span className="muted topbar-status" title="Alles lokal gespeichert" aria-label={speicher === 'speichert' ? 'speichert' : 'gespeichert'} role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
             <i className={'ph ' + (speicher === 'speichert' ? 'ph-dots-three' : 'ph-check')} style={{ fontSize: 18 }} aria-hidden />
             <span className="nur-gross">{speicher === 'speichert' ? 'speichert …' : 'gespeichert'}</span>
           </span>
+          )
         )}
       </header>
 

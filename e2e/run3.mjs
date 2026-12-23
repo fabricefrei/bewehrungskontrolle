@@ -14,13 +14,14 @@ const step = (s) => console.log('✓', s);
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 const visa = () => page.getByText(/^Visa \d\/2$/).innerText();
 
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/sicherung');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Sicherung importieren' }).click()]);
 await fc.setFiles(HERE + 'seed.json');
+await page.goto(B + '#/einstellungen/profil');
 await page.getByText('Keine hinterlegt').waitFor();
 await page.goto(B + '#/projekt/p1');
 await page.getByRole('button', { name: /Neue Kontrolle/ }).click();
-await page.locator('#nk-obj').selectOption('Haus 8');
+await page.getByRole('radio', { name: 'Haus 8' }).click();
 await page.locator('#nk-bt').fill('Decke 1.OG');
 await page.getByRole('button', { name: 'Kontrolle starten' }).click();
 await page.getByRole('button', { name: 'Alles i.O.' }).click();
@@ -121,15 +122,15 @@ step('Abschliessen: «Protokoll senden», schreibgeschützt');
 // Editor-URL bleibt schreibgeschützt; Liste öffnet den Abschluss-Screen
 const id = page.url().split('/kontrolle/')[1].split('/')[0];
 await page.goto(B + '#/kontrolle/' + id);
-await page.getByText(/schreibgeschützt/).waitFor();
+await page.locator('.versand').getByText(/abgeschlossen/).waitFor();
 expect((await page.getByRole('button', { name: 'Alles i.O.' }).count()) === 0, 'Editor bei abgeschlossenem Protokoll');
 await page.goto(B + '#/projekt/p1');
 await page.getByText('Decke 1.OG').last().click();
-await page.getByText(/schreibgeschützt/).waitFor();
+await page.locator('.versand').getByText(/abgeschlossen/).waitFor();
 step('Abgeschlossenes Protokoll öffnet nur schreibgeschützt, auch über die Liste');
 
 // Einstellungen: hinterlegte Unterschrift sichtbar, Neu zeichnen, Zurück-Knopf
-await page.goto(B + '#/einstellungen');
+await page.goto(B + '#/einstellungen/profil');
 await page.getByAltText('Hinterlegte Unterschrift').waitFor();
 await page.getByRole('button', { name: 'Neu zeichnen' }).click();
 await page.getByText('Eigene Unterschrift hinterlegen').waitFor();
