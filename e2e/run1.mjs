@@ -120,12 +120,12 @@ if (await page.getByRole('navigation', { name: 'Sprungliste' }).count()) throw n
 step('Sprungliste springt und schliesst');
 
 const kUrl = page.url();
-// Hell & Sonnenlicht
+// Hell
 await page.goto((process.env.BASE || 'http://localhost:4173/') + '#/einstellungen/darstellung');
-await page.getByRole('button', { name: /^Sonnenlicht/ }).click();
+await page.getByRole('button', { name: /^Hell/ }).click();
 await page.goto(kUrl);
 await page.getByText(/von 9 Punkten geprüft/).waitFor();
-await page.screenshot({ path: out + '/06-sonnenlicht.png', fullPage: false });
+await page.screenshot({ path: out + '/06-hell.png', fullPage: false });
 
 // Querformat
 await page.setViewportSize({ width: 1180, height: 820 });

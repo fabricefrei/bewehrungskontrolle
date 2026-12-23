@@ -1,6 +1,6 @@
 # Baukontrolle App – Designentscheidungen
 
-> Neuer und vorrangig: Überarbeitung vom 22.12.2026 in `UEBERGABE.md`, Abschnitt 14 (Navigation im Querformat, Einstellungen, Häufige Mängel, Listen, Farbe der Anmerkung).
+> Neuer und vorrangig: Überarbeitung vom 22.12.2026 in `UEBERGABE.md`, Abschnitte 14 und 15 (Navigation im Querformat, Einstellungen, Häufige Mängel, Listen, Farbe der Anmerkung).
 
 Stand: 13.10.2026 · Prototyp: `Baukontrolle-v2.dc.html` · Offline-Version: `Baukontrolle Prototyp.html`
 
@@ -14,8 +14,8 @@ Stand: 13.10.2026 · Prototyp: `Baukontrolle-v2.dc.html` · Offline-Version: `Ba
 
 ## Darstellung und Lesbarkeit
 
-- Es gibt drei Modi: **Dunkel** (Standard, blendarm), **Hell** und **Sonnenlicht** (maximaler Kontrast, 2 px dicke Linien).
-- Der Modus lässt sich auf jedem Screen mit einem Knopf in der Kopfzeile wechseln (ein Tipp: Dunkel → Hell → Sonnenlicht) und weiterhin in den Einstellungen wählen.
+- Es gibt zwei Modi: **Dunkel** (Standard, blendarm) und **Hell** (hoher Kontrast, 2 px dicke Umrisse, auch draussen lesbar). «Sonnenlicht» gibt es seit dem 23.12.2026 nicht mehr.
+- Der Modus lässt sich auf jedem Screen mit einem Knopf in der Kopfzeile wechseln (ein Tipp: Dunkel ↔ Hell) und weiterhin in den Einstellungen wählen.
 - Umrisse von Knöpfen und Feldern haben mindestens 3:1 Kontrast zum Grund; Trennlinien sind feiner.
 - Der dunkle Modus ist für den Einsatz im Freien aufgehellt, bleibt aber klar dunkel:
   - Der Hintergrund ist dunkler, die Flächen sind heller.

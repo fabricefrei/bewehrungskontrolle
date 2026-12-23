@@ -54,7 +54,7 @@ button {
 .btn-primary:focus-visible {
   outline-offset: 3px;
 }
-/* Farbmodus in der Kopfzeile: ein Tipp wechselt Dunkel → Hell → Sonnenlicht (draussen ohne Umweg über die Einstellungen) */
+/* Farbmodus in der Kopfzeile: ein Tipp wechselt Dunkel ↔ Hell (draussen ohne Umweg über die Einstellungen) */
 .modus-btn {
   flex: none;
   width: 48px;
@@ -866,6 +866,28 @@ textarea.input.big {
   gap: 12px;
   padding: 10px 0;
   flex-wrap: wrap;
+}
+.check-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.check-text .icon-btn {
+  color: var(--muted);
+  font-size: 24px;
+}
+.check-info {
+  padding: 0 0 14px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.check-info ul {
+  margin: 0;
+  padding-left: 20px;
 }
 .st-btns {
   display: flex;
@@ -1944,6 +1966,100 @@ textarea.input.big {
   .content.geteilt > :not(.dialog-backdrop) {
     margin: 0;
   }
+}
+
+/* Kamera im Vollbild: immer dunkel, unabhängig vom Farbmodus */
+.nur-vorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dialog-backdrop.voll {
+  padding: 0;
+  place-items: stretch;
+}
+.dialog-backdrop.voll > .dialog {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+.kamera-bild,
+.kamera-fehler {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.kamera-bild {
+  object-fit: contain;
+}
+.kamera-fehler {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+}
+.kamera-fehler span {
+  max-width: 46ch;
+}
+.kamera-leiste {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+}
+.kamera-stand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kamera-stand img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+.kamera-rechts {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.kamera-rechts .icon-btn {
+  color: #fff;
+  font-size: 24px;
+}
+.kamera-rechts .icon-btn[aria-pressed='true'] {
+  background: #fff;
+  color: #000;
+}
+.ausloeser {
+  width: 76px;
+  height: 76px;
+  border: 5px solid #000;
+  outline: 4px solid #fff;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+.ausloeser:focus-visible {
+  outline-color: #b5abfc;
+}
+.ausloeser:active,
+.ausloeser:disabled {
+  background: #8a8d99;
 }
 
 /* ---------- Handy ---------- */

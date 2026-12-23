@@ -258,6 +258,8 @@ function TempGriff({ onWert }: { onWert: (t: number) => void }) {
 // ---------- Checkliste ----------
 
 export function CheckBlock({ k, settings, upd }: BlockProps) {
+  // Stichworte zum Prüfpunkt nur auf Wunsch (Knopf «i»), damit die Liste ruhig bleibt
+  const [info, setInfo] = useState<string | null>(null);
   const set = (id: string, v: PunktStatus) =>
     upd((cur) => {
       const punkte = { ...cur.punkte };
@@ -285,18 +287,12 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
               return (
                 <div key={it.id} className="check-item" data-punkt={it.id}>
                   <div className="check-row">
-                    <div style={{ flex: '1 1 220px', minWidth: 0, opacity: v === 'nr' ? 0.7 : 1 }}>
-                      <div style={{ fontSize: 17, fontWeight: 500, textDecoration: v === 'nr' ? 'line-through' : 'none' }}>{it.label}</div>
-                      {it.sub && (
-                        <div className="muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
-                          {it.sub}
-                        </div>
-                      )}
-                      {it.bauleitung && (
-                        <div className="muted" style={{ fontSize: 14 }}>
-                          {/* Der Stern bezieht sich auf die Stichworte darüber */}
-                          {it.sub?.includes('*') ? '* ' : ''}Verantwortung bei der Bauleitung
-                        </div>
+                    <div className="check-text" style={{ opacity: v === 'nr' ? 0.7 : 1 }}>
+                      <span style={{ fontSize: 17, fontWeight: 500, textDecoration: v === 'nr' ? 'line-through' : 'none' }}>{it.label}</span>
+                      {(it.sub || it.bauleitung) && (
+                        <button className="icon-btn" aria-label={'Angaben zu ' + it.label} aria-expanded={info === it.id} onClick={() => setInfo(info === it.id ? null : it.id)}>
+                          <i className="ph ph-info" aria-hidden />
+                        </button>
                       )}
                     </div>
                     <div className="st-btns" role="group" aria-label={it.label}>
@@ -315,6 +311,19 @@ export function CheckBlock({ k, settings, upd }: BlockProps) {
                       </button>
                     </div>
                   </div>
+                  {info === it.id && (
+                    <div className="check-info">
+                      {it.sub && (
+                        <ul>
+                          {it.sub.split(' · ').map((x) => (
+                            <li key={x}>{x}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {/* Der Stern bezieht sich auf die Stichworte darüber */}
+                      {it.bauleitung && <span>{it.sub?.includes('*') ? '* ' : ''}Verantwortung bei der Bauleitung</span>}
+                    </div>
+                  )}
                   {v === 'm' && <Anmerkungen k={k} punkt={it.id} label={it.label} chips={settings.maengel?.[it.id]} upd={upd} />}
                 </div>
               );
@@ -381,14 +390,9 @@ function Anmerkungen({ k, punkt, label, chips, upd }: { k: Kontrolle; punkt: str
           )}
         </div>
       ))}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <button className="btn btn-secondary" style={{ height: 48, padding: '0 16px', fontSize: 15 }} disabled={!zeileVoll(zeilen[zeilen.length - 1])} onClick={() => neueZeile()}>
-          + Anmerkung
-        </button>
-        <span className="muted" style={{ fontSize: 14 }}>
-          Erscheint im Protokoll unter «Kontrollbemerkungen».
-        </span>
-      </div>
+      <button className="btn btn-secondary" style={{ height: 48, alignSelf: 'flex-start', padding: '0 16px', fontSize: 15 }} disabled={!zeileVoll(zeilen[zeilen.length - 1])} onClick={() => neueZeile()}>
+        + Anmerkung
+      </button>
     </div>
   );
 }

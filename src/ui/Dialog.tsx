@@ -2,9 +2,10 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useZurueckTaste } from './route';
 
 // Dialog mit abgedunkeltem Hintergrund. Die Zurück-Taste, Escape und ein Tipp daneben schliessen ihn.
+// Mit «voll» füllt er den ganzen Bildschirm (Kamera).
 // Mit «eingaben» (es wurde schon etwas eingetippt) fragt er vorher nach, damit nichts versehentlich verloren geht.
 
-export function Dialog({ titelId, onClose, eingaben, style, children }: { titelId: string; onClose: () => void; eingaben?: boolean; style?: CSSProperties; children: ReactNode }) {
+export function Dialog({ titelId, onClose, eingaben, voll, style, children }: { titelId: string; onClose: () => void; eingaben?: boolean; voll?: boolean; style?: CSSProperties; children: ReactNode }) {
   const [frage, setFrage] = useState(false);
   const wegtippen = () => {
     if (eingaben) setFrage(true);
@@ -22,7 +23,7 @@ export function Dialog({ titelId, onClose, eingaben, style, children }: { titelI
     return () => window.removeEventListener('keydown', esc);
   });
   return (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && wegtippen()}>
+    <div className={voll ? 'dialog-backdrop voll' : 'dialog-backdrop'} onClick={(e) => e.target === e.currentTarget && wegtippen()}>
       <div className="dialog big" role="dialog" aria-modal="true" aria-labelledby={titelId} style={style}>
         {frage && (
           <div className="del-frage verwerfen-frage" role="alert">

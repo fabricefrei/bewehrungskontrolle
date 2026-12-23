@@ -76,7 +76,7 @@ page = await neu(1180, 820);
 await page.goto(B + '#/einstellungen');
 await page.getByLabel('Name', { exact: true }).waitFor();
 await page.locator('.einst-zeile', { hasText: 'Darstellung' }).click();
-await page.getByRole('button', { name: /^Sonnenlicht/ }).waitFor();
+await page.getByRole('button', { name: /^Hell/ }).waitFor();
 expect(await page.locator('.einst-liste').isVisible(), 'Quer: Übersicht nicht neben der Seite');
 await page.goto(B + '#/kontrolle/k8');
 await page.getByRole('navigation', { name: 'Sprungliste' }).getByRole('button', { name: /Kontrollbeurteilung/ }).click();

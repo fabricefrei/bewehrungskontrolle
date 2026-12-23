@@ -190,14 +190,12 @@ expect(f1.bg !== 'rgba(0, 0, 0, 0)' && f1.bg !== f1.fg, 'Hauptknopf ist nicht ge
 await page.getByRole('button', { name: /^Darstellung: Dunkel/ }).click();
 await page.getByRole('button', { name: /^Darstellung: Hell/ }).waitFor();
 expect((await db('settings'))[0].mode === 'hell' && (await farben()).mode === 'light', 'Farbmodus wechselt nicht auf Hell');
-await page.getByRole('button', { name: /^Darstellung: Hell/ }).click();
-await page.getByRole('button', { name: /^Darstellung: Sonnenlicht/ }).waitFor();
 const f3 = await farben();
-expect((await db('settings'))[0].mode === 'sonnenlicht' && f3.bg !== f1.bg && f3.bg !== 'rgba(0, 0, 0, 0)', 'Sonnenlicht: ' + JSON.stringify(f3));
-await page.screenshot({ path: out + '/06-sonnenlicht.png' });
-await page.getByRole('button', { name: /^Darstellung: Sonnenlicht/ }).click();
+expect(f3.bg !== f1.bg && f3.bg !== 'rgba(0, 0, 0, 0)', 'Hell: ' + JSON.stringify(f3));
+await page.screenshot({ path: out + '/06-hell.png' });
+await page.getByRole('button', { name: /^Darstellung: Hell/ }).click();
 await page.getByRole('button', { name: /^Darstellung: Dunkel/ }).waitFor();
-step('Hauptknopf gefüllt; Knopf in der Kopfzeile wechselt Dunkel → Hell → Sonnenlicht → Dunkel und speichert die Wahl');
+step('Hauptknopf gefüllt; Knopf in der Kopfzeile wechselt Dunkel → Hell → Dunkel und speichert die Wahl');
 
 expect(errors.length === 0, 'Fehler in der Konsole: ' + errors.join(' | '));
 console.log('keine Fehler');

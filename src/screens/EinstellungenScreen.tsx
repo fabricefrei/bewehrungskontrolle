@@ -24,8 +24,7 @@ const FIRMA: [keyof Settings, string][] = [
 ];
 const MODES: [Mode, string, string][] = [
   ['dunkel', 'Dunkel', 'Standard, blendarm'],
-  ['hell', 'Hell', 'Helle Umgebung'],
-  ['sonnenlicht', 'Sonnenlicht', 'Maximaler Kontrast, dicke Linien'],
+  ['hell', 'Hell', 'Hoher Kontrast, auch draussen gut lesbar'],
 ];
 
 /** Übersicht mit dem heutigen Stand; jeder Bereich ist eine eigene Seite (Tablet quer: daneben) */

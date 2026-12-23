@@ -11,6 +11,7 @@ node e2e/feedback.mjs      # Punkte aus dem Feedback: Navigation, Dateiname, Bla
 node e2e/befunde.mjs       # Testbericht 10.12.2026: Polier, Senden in Teilen (wie Android), Nummern, Revision, Endzeit, Sperre, Vorschlag, Einrichten, Import, Auffangnetz
 node e2e/pruefbericht.mjs  # Prüfbericht 22.12.2026: Zurück-Taste, Temperatur, Skizze mit Finger, Beurteilung, festgehaltene Angaben, Revision, Kürzel, Sicherung, zweites Fenster
 node e2e/setup.mjs         # Verteilen: Setup-Datei, Projekt-Datei mit Logo, Logo im Protokoll, Hinweis zur Grenze von 10 Dateien
+node e2e/rueckmeldung.mjs  # Rückmeldung vom 23.12.2026: zwei Farbmodi, «i» in der Checkliste, mehrere Fotos (simulierte Kamera)
 node e2e/gestaltung.mjs    # Design vom 22.12.2026: Weiterarbeiten, Listen, Einstellungen, Mängel, Querformat, Handy
 node e2e/run1.mjs          # Editor, Speichern, Sprungliste, Farbmodi
 node e2e/run2.mjs          # Polier folgt Objekt, Ausblenden/Einblenden, Titel

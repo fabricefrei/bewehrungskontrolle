@@ -1,4 +1,4 @@
-import { db, DEFAULT_SETTINGS, fotosAusBausteinen, nachfuehren } from './db';
+import { db, DEFAULT_SETTINGS, fotosAusBausteinen, modus, nachfuehren } from './db';
 import { HINWEIS_BEISPIEL } from './catalog';
 import { clock, todayIso } from '../lib/format';
 import type { FotoDatei } from './model';
@@ -188,7 +188,7 @@ export async function importSicherung(v: Extract<ImportVorschau, { data: BackupF
     if (fotos.length) await db.fotos.bulkPut(fotos);
     if (data.settings && o.einstellungen) {
       const eigene = await db.settings.get('settings');
-      await db.settings.put({ ...data.settings, kuerzel: eigene?.kuerzel ?? '', lastBackup: eigene?.lastBackup ?? (Date.parse(data.exportedAt) || undefined), backupSpaeter: undefined });
+      await db.settings.put({ ...data.settings, mode: modus(data.settings.mode), kuerzel: eigene?.kuerzel ?? '', lastBackup: eigene?.lastBackup ?? (Date.parse(data.exportedAt) || undefined), backupSpaeter: undefined });
     }
     // Häufige Mängel aus einer Projekt-Datei ergänzen (auch auf einem frischen Gerät ohne gespeicherte Einstellungen)
     else if (data.maengel) await db.settings.put(mitMaengeln((await db.settings.get('settings')) ?? DEFAULT_SETTINGS, pruefeMaengel(data.maengel)));
