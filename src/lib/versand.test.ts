@@ -13,6 +13,8 @@ describe('Versand', () => {
       'P1002-BK-014\nErgebnis: Stichprobenartig kontrolliert mit Mängeln – Erneute Kontrolle\n\nPDF im Anhang: 20261008_Linden_Haus 8_Decke 1.OG.pdf',
     );
     expect(mailText(k, p, { pdf: true, fotos: 12 }).split('\n').slice(-1)[0]).toBe('12 Fotos im Anhang');
+    // Fotos als PDF: Dateiname statt Anzahl
+    expect(mailText(k, p, { pdf: true, fotoPdfs: ['Linden_Fotos.pdf'] }).split('\n').slice(-1)[0]).toBe('Fotos im Anhang: Linden_Fotos.pdf');
     // Bei mehreren Teilen steht der Teil dabei
     expect(mailText(k, p, { pdf: false, fotos: 3, teil: [2, 2] })).toBe('P1002-BK-014 (Teil 2 von 2)\nErgebnis: Stichprobenartig kontrolliert mit Mängeln – Erneute Kontrolle\n\n3 Fotos im Anhang');
   });

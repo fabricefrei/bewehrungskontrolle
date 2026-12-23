@@ -44,6 +44,9 @@ export function fotoDateien(fotos: FotoDatei[], k: Kontrolle, p: Projekt | undef
   });
 }
 
+/** «Linden_Haus 8_Decke 1.OG_Fotos.pdf»; teil: z.B. [1, 2], wenn die Fotos nicht in ein PDF passen */
+export const fotoPdfName = (k: Kontrolle, p?: Projekt, teil?: [number, number]) => dateiStamm(k, p) + '_Fotos' + (teil && teil[1] > 1 ? ' ' + teil[0] + ' von ' + teil[1] : '') + '.pdf';
+
 export const zipName = (k: Kontrolle, p?: Projekt) => dateiStamm(k, p) + '_Fotos.zip';
 export const fotosZip = (dateien: File[], k: Kontrolle, p?: Projekt) => zipErstellen(dateien, zipName(k, p));
 

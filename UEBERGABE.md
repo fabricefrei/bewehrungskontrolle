@@ -39,7 +39,7 @@ npm ci
 npm run dev          # Entwicklungsserver
 npm run build        # Icons generieren (prebuild) + Typprüfung + Build nach dist/
 npm run lint         # 2 bekannte Warnungen (react-refresh in Toast.tsx, ObjektEditor.tsx), 0 Fehler
-npm test             # Vitest, 50 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP, Setup-Datei)
+npm test             # Vitest, 52 Unit-Tests (Editor-Logik, PDF, Unterschrift, Versand, Fotos/ZIP, Setup-Datei)
 npm run icons        # src/styles/icons.css aus den im Code verwendeten ph-…-Klassen erzeugen
 npx vite preview --port 4173 --strictPort   # gebaute App, Voraussetzung für die Browser-Tests
 node e2e/design.mjs  # Browser-Tests, siehe e2e/README.md
@@ -318,3 +318,14 @@ Dabei behoben: Das Protokollblatt stand beim Öffnen kurz ohne Projektangaben da
 - **Checkliste:** Stichworte und «Verantwortung bei der Bauleitung» stehen nicht mehr auf der Hauptansicht, sondern hinter dem Knopf «i» beim Prüfpunkt (immer nur einer offen).
 - **Mehrere Fotos nacheinander:** «Kamera» öffnet eine Kamera in der App (`Kamera.tsx`, `lib/kamera.ts`): auslösen, so oft man will, dann «Fertig». Jedes Foto wird sofort gespeichert. Die Kamera des Geräts gibt über die Dateiauswahl immer nur ein Foto zurück, deshalb die eigene. Auflösung bis 4000 px (`ImageCapture`), sonst das Bild der Vorschau. Licht, wenn das Gerät es anbietet. Ohne Erlaubnis bleibt der Weg über die Kamera-App.
 - Auf einem echten Gerät noch zu prüfen: Bildqualität, Ausrichtung der Fotos im Hoch- und Querformat, Licht, Erlaubnis beim ersten Öffnen.
+
+## 16. Foto-PDF (23.12.2026)
+
+Anlass: Chrome teilt höchstens 10 Dateien, und viele einzelne Bilder sind in einer Mail unhandlich. Abschnitte 10 bis 13 beschreiben noch das Senden einzelner Fotos als Normalfall; das hier geht vor.
+
+- **«Fotos mitsenden» schickt ein eigenes PDF** (`src/pdf/fotos.ts`): Kopf wie das Protokoll, zwei Fotos nebeneinander (bis zu 6 im Querformat pro Seite), darunter Nummer und Zeitpunkt der Aufnahme in der App. Das Protokoll selbst bleibt ohne Fotos. Name: `Linden_Haus 8_Decke 1.OG_Fotos.pdf`.
+- **Qualität:** 2000 px, JPEG 80 %, wie beim Senden einzelner Fotos; die JPEG-Daten werden unverändert eingebettet. Das Verkleinern dreht die Bilder auch richtig (pdf-lib wertet die Ausrichtung aus der Kamera nicht aus).
+- **Viele Fotos:** Das PDF wird so aufgeteilt, dass jede Mail unter «Höchste Grösse pro Mail» bleibt (Einstellungen → Fotos und Speicher, Standard 15 MB): `…_Fotos 1 von 2.pdf`, ein Tipp pro Teil, Nummern durchgehend. Am PC (Herunterladen) gibt es immer ein einziges PDF.
+- **Foto-Optionen:** «Ein PDF» (Standard), «Einzeln» (verkleinert), «Originale». Für einzelne Bilder gelten weiterhin die Grenzen von 10 Dateien und 50 MB; der Hinweis dazu steht nur noch dort, nicht mehr im Editor.
+- Lässt sich ein Foto im Browser nicht lesen (z.B. HEIC), geht es als Originaldatei mit, mit Hinweis.
+- Geprüft mit 50 künstlichen Fotos zu je 3.4 MB (12 Megapixel): 2 Mails mit 14 und 10 MB. Auf einem echten Gerät noch zu prüfen: Bildqualität, Grösse mit echten Baustellenfotos, Dauer des Verkleinerns.

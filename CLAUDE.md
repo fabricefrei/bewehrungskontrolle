@@ -48,5 +48,6 @@ PWA zum Erfassen von Bewehrungskontrollen auf einem **Android-Tablet** (mit Stif
 6e. ✅ Prüfbericht vom 22.12.2026 (UEBERGABE.md, Abschnitt 13): Angaben mit der Polier-Unterschrift festgehalten, Fotos nie von selbst gelöscht, Zurück-Taste schliesst Dialoge, Skizze mit dem Finger, Kürzel pro Gerät, Erinnerung an die Sicherung, verdecktes Fenster ruht
 6f. ✅ Design überarbeitet am 22.12.2026 (UEBERGABE.md, Abschnitt 14): Startseite mit «Weiterarbeiten», Einstellungen als Übersicht mit Unterseiten, Querformat (Navigation links, «Inhalt» fest daneben), pro Zeile nur ein Knopf
 6g. ✅ Rückmeldung vom 23.12.2026 (UEBERGABE.md, Abschnitt 15): nur noch Dunkel und Hell, Angaben zu den Prüfpunkten über «i», Kamera in der App für mehrere Fotos nacheinander
+6g. ✅ Foto-PDF (UEBERGABE.md, Abschnitt 16): Fotos gehen standardmässig als ein PDF mit, bei vielen auf mehrere Mails verteilt
 7. ✅ GitHub Pages: https://fabricefrei.github.io/bewehrungskontrolle/ (seit 16.12.2026, Veröffentlichung bei jedem Push auf `main`)
 8. ⬜ Nachtest im Android-Emulator, Test auf dem echten Tablet mit Stift

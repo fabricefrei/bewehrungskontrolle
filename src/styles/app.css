@@ -1548,9 +1548,12 @@ textarea.input.big {
   font-size: 15px;
 }
 .auswahl-qualitaet {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 10px 0 10px 40px;
   max-width: 460px;
+}
+.auswahl-qualitaet > button {
+  justify-content: center;
+  padding: 0 6px;
 }
 .auswahl-total {
   display: flex;
