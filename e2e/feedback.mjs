@@ -202,9 +202,9 @@ await v.getByText('2 Fotos · noch nicht gesendet').waitFor();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await page.screenshot({ path: out + '/feedback/versand.png' });
 await fotoBox.check();
-await v.getByRole('button', { name: 'Originalgrösse' }).click();
+await v.getByRole('button', { name: 'Originale' }).click();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
-await v.getByRole('button', { name: /Verkleinert/ }).click();
+await v.getByRole('button', { name: 'Einzeln' }).click();
 await v.locator('.auswahl-total strong').filter({ hasText: /MB/ }).waitFor();
 await pdfBox.uncheck();
 await fotoBox.uncheck();
@@ -238,6 +238,8 @@ await page.evaluate(() => (window.__keinTeilen = true));
 await zs.getByText('Decke 1.OG').click();
 const stamm = 'Linden_Haus 8_Decke 1.OG';
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
+await page.locator('.versand').getByRole('button', { name: 'Foto-Optionen' }).click();
+await page.locator('.versand').getByRole('button', { name: 'Einzeln', exact: true }).click();
 const [zipDl] = await Promise.all([page.waitForEvent('download', (d) => d.suggestedFilename().endsWith('.zip')), page.locator('.versand').getByRole('button', { name: /^Senden/ }).click()]);
 expect(zipDl.suggestedFilename() === stamm + '_Fotos.zip', 'ZIP heisst ' + zipDl.suggestedFilename());
 await zipDl.saveAs(out + '/feedback/fotos.zip');
@@ -247,16 +249,17 @@ step('11: Ohne Teilen-Menü: PDF und ' + zipDl.suggestedFilename() + ' herunterg
 await page.evaluate(() => (window.__keinTeilen = false));
 await page.goto(B + '#/');
 await page.getByRole('region', { name: 'Zu senden' }).getByText('Decke 1.OG').click();
-// Mit Teilen-Menü gehen die Fotos einzeln mit, nie als ZIP
+// Mit Teilen-Menü: Fotos standardmässig als ein PDF, auf Wunsch einzeln, nie als ZIP
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
+await page.locator('.versand').getByRole('button', { name: 'Foto-Optionen' }).click();
+await page.locator('.versand').getByRole('button', { name: 'Einzeln', exact: true }).click();
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
 await page.getByText(/An eine App übergeben \d/).waitFor();
 let sh = await lastShare();
 expect(/^\d{8}_Linden_Haus 8_Decke 1\.OG\.pdf$/.test(sh.files[0].name) && sh.files.slice(1).map((f) => f.name).join() === stamm + '_01.jpg,' + stamm + '_02.jpg', 'Dateien: ' + JSON.stringify(sh.files.map((f) => f.name)));
 expect(sh.text.includes('2 Fotos im Anhang'), 'Mailtext: ' + sh.text);
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
-await page.locator('.versand').getByRole('button', { name: 'Foto-Optionen' }).click();
-await page.locator('.versand').getByRole('button', { name: 'Originalgrösse' }).click();
+await page.locator('.versand').getByRole('button', { name: 'Originale' }).click();
 const nachSenden = (await page.locator('.versand .versand-btn .versand-btn-title').allInnerTexts()).map((t) => t.trim());
 expect(nachSenden.join() === 'Senden,Später senden', 'Nach dem Senden: ' + nachSenden);
 await page.locator('.versand').getByRole('button', { name: /^Senden/ }).click();
@@ -280,7 +283,7 @@ await page.waitForTimeout(400);
 expect((await page.getByRole('region', { name: 'Zu senden' }).count()) === 0, '«Zu senden» nach erneutem Senden nicht leer');
 await page.goto(erste);
 step('Nach dem Senden gleiche Ansicht (Senden, Später senden); «Später senden» legt es wieder unter «Zu senden»; «Nochmals senden» in der Liste öffnet die Ansicht');
-step('11: Beim Teilen gehen die Fotos einzeln mit; «Originalgrösse» = unveränderte Datei');
+step('11: Beim Teilen gehen die Fotos einzeln mit; «Originale» = unveränderte Datei');
 
 // Status gesichert, Löschdatum, Behalten, Warnung bei Grösse
 const loesch = new Date(Date.now() + 30 * 86400000);
@@ -295,14 +298,14 @@ await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
 await sp.getByText('übergeben, bleiben gespeichert').waitFor();
 await sp.getByRole('checkbox', { name: 'Nicht löschen' }).click();
 await sp.getByText(/löschen ab/).waitFor();
-await page.getByLabel('Warnung bei Mails über (MB)').fill('0.01');
+await page.getByLabel('Höchste Grösse pro Mail (MB)').fill('0.01');
 await page.waitForTimeout(300);
 await page.screenshot({ path: out + '/feedback/speicher.png', fullPage: true });
 await page.goto(erste);
 await page.locator('.versand').getByRole('checkbox', { name: /Fotos mitsenden/ }).check();
 await page.getByRole('alert').getByText('Könnte für eine Mail zu gross sein').waitFor();
 await page.goto(B + '#/einstellungen/fotos');
-await page.getByLabel('Warnung bei Mails über (MB)').fill('15');
+await page.getByLabel('Höchste Grösse pro Mail (MB)').fill('15');
 step('11: Übergeben → «löschen ab ' + datum + '» in Versand und Liste; Speicher: «Nicht löschen»; Warnung über der Mail-Grenze');
 
 // Löschen nach Ablauf der Frist: übergeben vor 31 Tagen → Rückfrage; nicht übergebene bleiben

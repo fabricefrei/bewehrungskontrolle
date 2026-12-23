@@ -5,7 +5,7 @@ import { bkBasis, dateiName, eigeneKontrolle, endeVorBeginn, polierUnterschriebe
 import type { Kontrolle, Projekt, Settings } from '../data/model';
 import { clock, fmtDatum, fmtTimestamp, todayIso } from '../lib/format';
 import { neueRevision } from '../data/db';
-import { MAX_DATEIEN, fotosEinzeln, nichtGesendet, sendeTeil, sendungVorbereiten, teileFuer, type Auswahl, type Sendung } from '../lib/versand';
+import { MAX_DATEIEN, fotosEinzeln, nichtGesendet, sendeTeil, sendungVorbereiten, teileFuer, type Auswahl, type FotoForm, type Sendung } from '../lib/versand';
 import { behaltenSetzen, fotoFrist, fotoStand, fotosVon, komprimieren, mailGrenze, mb } from '../lib/fotos';
 import { firmaAktuell, firmaFuer, protokollPdf } from '../pdf';
 import { goBack, navigate } from '../ui/route';
@@ -221,9 +221,15 @@ export function DurchsichtScreen({ kontrolle: k, projekt, settings }: { kontroll
   );
 }
 
+const FORM_TEXT: Record<FotoForm, string> = {
+  pdf: 'Alle Fotos zusammen, verkleinert für die Mail. Sehr viele verteilt die App auf mehrere Mails.',
+  einzeln: 'Jedes Foto als eigenes Bild, verkleinert für die Mail.',
+  original: 'Jedes Foto als eigenes Bild, unverändert aus der Kamera. Für eine Mail schnell zu gross.',
+};
+
 /**
  * Abgeschlossen: senden (Teilen-Menü) oder später senden (in der App ablegen), ansehen, korrigieren. Vorlage: Screen «abschliessen» im Prototyp.
- * Im Normalfall geht nur das Protokoll; Fotos mit einem Häkchen dazu, Grösse und Löschen unter «Foto-Optionen».
+ * Im Normalfall geht nur das Protokoll; Fotos mit einem Häkchen dazu, zusammen als ein PDF. Einzeln oder als Originale: unter «Foto-Optionen».
  * Die Dateien werden aufbereitet, bevor getippt wird: der Browser erlaubt das Teilen nur kurz nach dem Tipp.
  * Mehr als 10 Dateien oder 50 MB teilt Chrome (Android und PC; Safari auf iOS hat die Grenze nicht) nicht in einem Vorgang: dann in mehreren Teilen.
  */
@@ -233,7 +239,8 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
   const fotos = useLiveQuery(() => fotosVon(k), [k.id, k.fotoGruppe]);
   const [mitPdf, setMitPdf] = useState(true);
   const [mitFotos, setMitFotos] = useState(false);
-  const [original, setOriginal] = useState(false);
+  const [form, setForm] = useState<FotoForm>('pdf');
+  const original = form === 'original';
   const [optionen, setOptionen] = useState(false);
   const [pdf, setPdf] = useState<File | null>(null);
   const [komprimiert, setKomprimiert] = useState<Record<string, Blob>>({});
@@ -273,6 +280,7 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fehlendKey]);
 
+  const grenze = mailGrenze(settings);
   const gewaehlt = mitFotos ? alle : [];
   const leer = !mitPdf && !gewaehlt.length;
   const fotoKey = gewaehlt.map((f) => f.id).join();
@@ -282,26 +290,27 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
     setSendung(null);
     if (!bereit) return;
     let weg = false;
-    sendungVorbereiten(k, projekt, { pdf: mitPdf, fotos: gewaehlt, original }, pdf ?? undefined, komprimiert)
+    sendungVorbereiten(k, projekt, settings, { pdf: mitPdf, fotos: gewaehlt, form }, pdf ?? undefined, komprimiert)
       .then((s) => !weg && setSendung(s))
       .catch((e) => !weg && setFehler(e));
     return () => {
       weg = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bereit, pdf, mitPdf, original, fotoKey]);
+  }, [bereit, pdf, mitPdf, form, fotoKey, grenze]);
   // Eine andere Auswahl beginnt wieder beim ersten Teil
-  useEffect(() => setTeil(0), [mitPdf, original, fotoKey]);
+  useEffect(() => setTeil(0), [mitPdf, form, fotoKey]);
 
   const fotoGroesse = alle.reduce((n, f) => n + (original ? f.groesse : (komprimiert[f.id]?.size ?? 0)), 0);
   const rechnet = !leer && !sendung;
   const total = (mitPdf ? (pdf?.size ?? 0) : 0) + (mitFotos ? fotoGroesse : 0);
-  const grenze = mailGrenze(settings);
-  const zuGross = total > grenze * 1_000_000;
-  const auswahl: Auswahl = { pdf: mitPdf, fotos: gewaehlt, original };
+  // Geteilt wird in Teilen: es zählt die grösste einzelne Mail
+  const groessteMail = sendung?.teilbar ? Math.max(...sendung.teile.map((t) => t.reduce((n, f) => n + f.size, 0))) : total;
+  const zuGross = groessteMail > grenze * 1_000_000;
+  const auswahl: Auswahl = { pdf: mitPdf, fotos: gewaehlt, form };
   const teile = sendung?.teile.length ?? 1;
-  // Schon vor dem Häkchen «Fotos mitsenden» sagen, dass es mit so vielen Fotos in mehreren Teilen geht
-  const inTeilen = fotosEinzeln() ? teileFuer(alle.length, mitPdf) : 1;
+  // Einzelne Fotos: schon vor dem Häkchen «Fotos mitsenden» sagen, dass es mit so vielen in mehreren Teilen geht
+  const inTeilen = form !== 'pdf' && fotosEinzeln() ? teileFuer(alle.length, mitPdf) : 1;
 
   const run = (fn: () => Promise<unknown>) => async () => {
     if (busy) return;
@@ -387,10 +396,11 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
                 <span style={{ fontSize: 18, fontWeight: 500 }}>Fotos mitsenden</span>
                 <span className="muted" style={{ fontSize: 14 }}>
                   {fotoStand(alle, fotoFrist(settings), !!k.fotosBehalten)}
+                  {form === 'pdf' ? ' · als ein PDF, verkleinert' : ''}
                   {!mitFotos && inTeilen > 1 ? ` · ergibt ${mitPdf ? 'mit dem Protokoll ' : ''}${inTeilen} Mails (höchstens ${MAX_DATEIEN} Dateien auf einmal)` : ''}
                 </span>
               </span>
-              <span className="muted">{mitFotos && fehlend.length ? '…' : mb(original || !mitFotos ? alle.reduce((n, f) => n + f.groesse, 0) : fotoGroesse)}</span>
+              <span className="muted">{mitFotos && fehlend.length ? '…' : mb(original || (!mitFotos && form !== 'pdf') ? alle.reduce((n, f) => n + f.groesse, 0) : fotoGroesse)}</span>
             </label>
             <div className="auswahl-unter" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button className="btn btn-ghost btn-48" aria-expanded={optionen} style={{ alignSelf: 'flex-start', gap: 6, padding: '0 8px' }} onClick={() => setOptionen(!optionen)}>
@@ -399,14 +409,20 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
               </button>
               {optionen && (
                 <>
-                  <div className="seg3 auswahl-qualitaet" role="group" aria-label="Grösse der Fotos">
-                    <button aria-pressed={!original} onClick={() => setOriginal(false)}>
-                      Verkleinert (für Mail)
+                  <div className="seg3 auswahl-qualitaet" role="group" aria-label="Fotos senden als">
+                    <button aria-pressed={form === 'pdf'} onClick={() => setForm('pdf')}>
+                      Ein PDF
                     </button>
-                    <button aria-pressed={original} onClick={() => setOriginal(true)}>
-                      Originalgrösse
+                    <button aria-pressed={form === 'einzeln'} onClick={() => setForm('einzeln')}>
+                      Einzeln
+                    </button>
+                    <button aria-pressed={original} onClick={() => setForm('original')}>
+                      Originale
                     </button>
                   </div>
+                  <span className="muted" style={{ fontSize: 14, marginLeft: 40 }}>
+                    {FORM_TEXT[form]}
+                  </span>
                   <label className="auswahl-zeile" style={{ border: 0, padding: 0 }}>
                     <input type="checkbox" checked={!!k.fotosBehalten} onChange={(e) => behaltenSetzen(k, e.target.checked)} />
                     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -423,21 +439,27 @@ function Versand({ k, projekt, settings }: { k: Kontrolle; projekt?: Projekt; se
         )}
         <div className="auswahl-total">
           <span>Auswahl</span>
-          <strong>{leer ? '–' : rechnet ? 'wird vorbereitet …' : mb(total)}</strong>
+          <strong>{leer ? '–' : rechnet ? (fehlend.length > 1 ? `Foto ${alle.length - fehlend.length + 1} von ${alle.length} wird verkleinert …` : 'wird vorbereitet …') : mb(total)}</strong>
         </div>
         {zuGross && !rechnet && (
           <div className="auswahl-warnung" role="alert">
             <i className="ph ph-warning" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Könnte für eine Mail zu gross sein (über {grenze} MB). {mitFotos && !original ? 'Über OneDrive teilen oder die Fotos separat senden.' : mitFotos ? '«Verkleinert» wählen oder über OneDrive teilen.' : ''}
+              Könnte für eine Mail zu gross sein (über {grenze} MB). {mitFotos && !original ? 'Über OneDrive teilen oder die Fotos separat senden.' : mitFotos ? '«Ein PDF» wählen oder über OneDrive teilen.' : ''}
             </span>
+          </div>
+        )}
+        {!!sendung?.nichtImPdf && (
+          <div className="auswahl-warnung" role="status">
+            <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
+            <span>{sendung.nichtImPdf === 1 ? '1 Foto lässt' : sendung.nichtImPdf + ' Fotos lassen'} sich hier nicht verkleinern und {sendung.nichtImPdf === 1 ? 'geht' : 'gehen'} als Originaldatei mit, nicht im PDF.</span>
           </div>
         )}
         {teile > 1 && (
           <div className="auswahl-warnung" role="status">
             <i className="ph ph-info" style={{ fontSize: 20 }} aria-hidden />
             <span>
-              Beim Senden gehen höchstens {MAX_DATEIEN} Dateien und 50 MB auf einmal (Grenze des Browsers). Darum werden es {teile} Mails: nach jeder nochmals auf «Senden» tippen, der Knopf zeigt den nächsten Teil.
+              {form === 'pdf' ? `Zusammen zu gross für eine Mail (über ${grenze} MB).` : `Beim Senden gehen höchstens ${MAX_DATEIEN} Dateien und 50 MB auf einmal (Grenze des Browsers).`} Darum werden es {teile} Mails: nach jeder nochmals auf «Senden» tippen, der Knopf zeigt den nächsten Teil.
             </span>
           </div>
         )}

@@ -355,8 +355,11 @@ function Speicher({ settings }: { settings: Settings }) {
       </div>
       <div className="field">
         <label htmlFor="st-grenze" style={{ fontWeight: 500 }}>
-          Warnung bei Mails über (MB)
+          Höchste Grösse pro Mail (MB)
         </label>
+        <span className="muted" style={{ fontSize: 14 }}>
+          Viele Fotos verteilt die App auf mehrere Mails, jede bis zu dieser Grösse.
+        </span>
         <Eingabe
           id="st-grenze"
           className="input big"

@@ -1,6 +1,7 @@
 import { bausteinVoll, bloeckeOf, dateiName, gespiegelt } from '../data/editor';
 import { zeichnungPng } from '../lib/zeichnung';
 import type { Kontrolle, Projekt, Settings } from '../data/model';
+import type { PdfFoto } from './fotos';
 import type { PdfExtra, PdfFirma } from './protokoll';
 
 /** Aktuelle Firmenangaben: aus den Einstellungen; hat das Projekt ein eigenes Logo, ersetzt es das Standardlogo */
@@ -50,4 +51,11 @@ export async function protokollPdf(k: Kontrolle, p: Projekt | undefined, s: Sett
   const { erzeugePdf } = await import('./protokoll');
   const bytes = await erzeugePdf(k, p, firmaFuer(k, p, s), extrasFuer(k), skizzenFuer(k));
   return new File([bytes as BlobPart], dateiName(k, p), { type: 'application/pdf' });
+}
+
+/** Fotos als PDF-Datei. Die Bilder müssen aufrecht stehende JPEG sein (siehe komprimieren). */
+export async function fotoPdf(k: Kontrolle, p: Projekt | undefined, s: Settings, fotos: PdfFoto[], name: string): Promise<File> {
+  const { erzeugeFotoPdf } = await import('./fotos');
+  const bytes = await erzeugeFotoPdf(k, p, firmaFuer(k, p, s), fotos, name);
+  return new File([bytes as BlobPart], name, { type: 'application/pdf' });
 }

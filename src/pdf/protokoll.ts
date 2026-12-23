@@ -23,12 +23,12 @@ export interface PdfExtra {
 }
 
 const A4: [number, number] = [595.28, 841.89];
-const M = { l: 48, r: 48, t: 44, b: 58 };
+export const M = { l: 48, r: 48, t: 44, b: 58 };
 const SIZE = 9;
 const LH = 11.6;
 const PAD = 4;
 const INK = rgb(0.067, 0.067, 0.067);
-const GREY = rgb(0.27, 0.27, 0.27);
+export const GREY = rgb(0.27, 0.27, 0.27);
 const LINE = rgb(0.27, 0.27, 0.27);
 const HEAD_BG = rgb(0.93, 0.93, 0.93);
 const BLUE = rgb(0.106, 0.165, 0.42);
@@ -83,7 +83,7 @@ export function umbrechen(text: string, font: PDFFont, size: number, maxW: numbe
 
 type Run = { text: string; bold?: boolean; color?: ReturnType<typeof rgb> };
 
-class Layout {
+export class Layout {
   doc: PDFDocument;
   page!: PDFPage;
   y = 0;
@@ -197,7 +197,7 @@ function rowHoehe(L: Layout, widths: number[], cells: Cell[]): number {
 }
 
 /** Tabellenzeile mit Rahmen; bricht auf die nächste Seite um, wenn sie nicht passt */
-async function row(L: Layout, widths: number[], cells: Cell[], onNewPage?: () => Promise<void>) {
+export async function row(L: Layout, widths: number[], cells: Cell[], onNewPage?: () => Promise<void>) {
   const x0 = M.l;
   const lines = cells.map((c, i) => (c.runs ? L.runs(c.runs, widths[i] - 2 * PAD) : []));
   const h = Math.max(...cells.map((c, i) => Math.max(c.minH ?? 0, lines[i].length * LH + 2 * PAD - 2)));
@@ -229,20 +229,16 @@ async function bildEinpassen(L: Layout, src: string, x: number, yTop: number, ma
   return h;
 }
 
-/** skizzen: Bilder (Data-URL) zu Anmerkungen (Prüfpunkt-ID) und Bemerkungszeilen (Zeilen-ID) */
-export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFirma, extras: PdfExtra[] = [], skizzen: Record<string, string> = {}): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  doc.setTitle(pdfText('Baukontrolle ' + k.bk));
-  doc.setAuthor(pdfText(k.kontrolleur ?? ''));
-  doc.setSubject(pdfText([p?.name, k.bauteil].filter(Boolean).join(' – ')));
-  doc.setCreator('Baukontrolle');
-  const L = new Layout(doc);
-  await L.init();
-  const W = L.w;
-  const half = W / 2;
-  const marke = kennzeichen(k);
+/** Angaben als «Schlüssel: Wert», eine pro Zeile */
+export const kv = (pairs: [string, string][]): Run[] => pairs.flatMap(([a, b], i) => [{ text: (i ? '\n' : '') + a + ': ', color: GREY }, { text: b || '–' }]);
 
+export const zeitText = (k: Kontrolle) =>
+  fmtDatum(k.datum) + ' / ' + (k.von ?? '') + (k.bis ? '–' + k.bis : '') + ' Uhr' + (nachgetragen(k) ? ` (nachgetragen am ${fmtDatum(k.datumAuto)})` : '');
+
+/** Kopf der ersten Seite, gleich für Protokoll und Foto-PDF: Firma, Titel, Protokollnummer */
+export async function zeichneKopf(L: Layout, f: PdfFirma, titel: string, k: Kontrolle) {
   // Kopf: Logo oder Firmenname, rechts Adresse
+  const marke = kennzeichen(k);
   let kopfH = 22;
   if (f.logo) kopfH = Math.max(22, await bildEinpassen(L, f.logo, M.l, L.y, 180, 40));
   else if (f.firma) L.text(f.firma, M.l, L.y - 16, { bold: true, size: 17 });
@@ -254,7 +250,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   L.y -= Math.max(kopfH, adr.length * 9.5) + 12;
 
   // Titel
-  L.text('Formular Baukontrolle Bauingenieur', M.l, L.y - 14, { bold: true, size: 14 });
+  L.text(titel, M.l, L.y - 14, { bold: true, size: 14 });
   const bkW = L.bold.widthOfTextAtSize(pdfText(k.bk), 11);
   L.text(k.bk, A4[0] - M.r - bkW, L.y - 13, { bold: true, size: 11 });
   if (marke) {
@@ -265,9 +261,34 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   L.y -= 20;
   L.page.drawLine({ start: { x: M.l, y: L.y }, end: { x: A4[0] - M.r, y: L.y }, thickness: 1.5, color: INK });
   L.y -= 12;
+}
+
+/** Fusszeile auf allen Seiten: Dateiname und «Seite x von y» */
+export function zeichneFusszeilen(L: Layout, name: string) {
+  const pages = L.doc.getPages();
+  pages.forEach((pg, i) => {
+    pg.drawLine({ start: { x: M.l, y: 40 }, end: { x: A4[0] - M.r, y: 40 }, thickness: 0.6, color: LINE });
+    pg.drawText(pdfText(name), { x: M.l, y: 28, size: 7.5, font: L.reg, color: GREY });
+    const t = `Seite ${i + 1} von ${pages.length}`;
+    pg.drawText(t, { x: A4[0] - M.r - L.reg.widthOfTextAtSize(t, 7.5), y: 28, size: 7.5, font: L.reg, color: GREY });
+  });
+}
+
+/** skizzen: Bilder (Data-URL) zu Anmerkungen (Prüfpunkt-ID) und Bemerkungszeilen (Zeilen-ID) */
+export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFirma, extras: PdfExtra[] = [], skizzen: Record<string, string> = {}): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(pdfText('Baukontrolle ' + k.bk));
+  doc.setAuthor(pdfText(k.kontrolleur ?? ''));
+  doc.setSubject(pdfText([p?.name, k.bauteil].filter(Boolean).join(' – ')));
+  doc.setCreator('Baukontrolle');
+  const L = new Layout(doc);
+  await L.init();
+  const W = L.w;
+  const half = W / 2;
+
+  await zeichneKopf(L, f, 'Formular Baukontrolle Bauingenieur', k);
 
   // Projektdaten
-  const kv = (pairs: [string, string][]): Run[] => pairs.flatMap(([a, b], i) => [{ text: (i ? '\n' : '') + a + ': ', color: GREY }, { text: b || '–' }]);
   const links: [string, string][] = [
     ['Projekt', p?.name ?? ''],
     ['Projektnummer', p?.nr ?? ''],
@@ -279,7 +300,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   ];
   const wx = WETTER.find(([id]) => id === k.wetter)?.[1];
   const beton = betonDatumOf(k);
-  const zeit = fmtDatum(k.datum) + ' / ' + (k.von ?? '') + (k.bis ? '–' + k.bis : '') + ' Uhr' + (nachgetragen(k) ? ` (nachgetragen am ${fmtDatum(k.datumAuto)})` : '');
+  const zeit = zeitText(k);
   await row(L, [half, half], [{ runs: kv(links) }, { runs: kv(rechts) }]);
   L.y -= 4;
   await row(L, [half, half], [{ runs: kv([['Unternehmer', p?.unt ?? '']]) }, { runs: kv([['Witterung', [wx, k.temp != null ? k.temp + ' °C' : ''].filter(Boolean).join(', ')]]) }]);
@@ -492,15 +513,7 @@ export async function erzeugePdf(k: Kontrolle, p: Projekt | undefined, f: PdfFir
   abl.forEach((v, i) => L.text(v, M.l + W * 0.18, L.y - SIZE - i * LH));
   L.y -= abl.length * LH;
 
-  // Fusszeile auf allen Seiten
-  const pages = doc.getPages();
-  const name = dateiName(k, p);
-  pages.forEach((pg, i) => {
-    pg.drawLine({ start: { x: M.l, y: 40 }, end: { x: A4[0] - M.r, y: 40 }, thickness: 0.6, color: LINE });
-    pg.drawText(pdfText(name), { x: M.l, y: 28, size: 7.5, font: L.reg, color: GREY });
-    const t = `Seite ${i + 1} von ${pages.length}`;
-    pg.drawText(t, { x: A4[0] - M.r - L.reg.widthOfTextAtSize(t, 7.5), y: 28, size: 7.5, font: L.reg, color: GREY });
-  });
+  zeichneFusszeilen(L, dateiName(k, p));
 
   return doc.save();
 }

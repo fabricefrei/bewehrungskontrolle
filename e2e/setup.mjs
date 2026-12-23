@@ -140,14 +140,10 @@ await page.locator('.anfuegen').getByRole('button', { name: 'Fotos' }).click();
 const fo = page.locator('[data-block="fotos"]');
 await waehle(fo.getByRole('button', { name: 'Mediathek' }), fotos(9));
 await fo.locator('figure img').nth(8).waitFor();
-expect((await fo.locator('.auswahl-warnung').count()) === 0, 'Hinweis schon bei 9 Fotos (Protokoll + 9 = 10 Dateien gehen in einem Vorgang)');
 await waehle(fo.getByRole('button', { name: 'Mediathek' }), fotos(3, 9));
 await fo.locator('figure img').nth(11).waitFor();
-const hinweis = (await fo.locator('.auswahl-warnung').innerText()).replace(/\s+/g, ' ');
-expect(hinweis.includes('höchstens 10 Dateien auf einmal') && hinweis.includes('Mit 12 Fotos werden es 2 Mails: die erste mit dem Protokoll und 9 Fotos, die zweite mit den übrigen 3 Fotos'), 'Hinweis im Fotobereich: ' + hinweis);
-await fo.scrollIntoViewIfNeeded();
-await page.screenshot({ path: out + '/04-fotos-hinweis.png' });
-step('Fotos: kein Hinweis bei 9, ab 10 Fotos Hinweis «höchstens 10 Dateien … 2 Mails: Protokoll und 9 Fotos, dann die übrigen 3»');
+expect((await fo.locator('.auswahl-warnung').count()) === 0, 'Hinweis zur Dateigrenze, obwohl die Fotos als ein PDF gehen');
+step('Fotos: 12 Fotos ohne Hinweis zur Dateigrenze (sie gehen als ein PDF)');
 
 await zurUnterschrift(page);
 expect((await page.locator('.blatt .bl-logo').getAttribute('src')) === LOGO_PROJEKT, 'Blatt zeigt nicht das Projektlogo');
@@ -170,6 +166,9 @@ await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('bauko
 expect((await db('kontrollen'))[0].abschluss.logo === LOGO_PROJEKT, 'abgeschlossenes Protokoll hat sein Logo verloren');
 
 const zeile = page.locator('.auswahl-zeile', { hasText: 'Fotos mitsenden' });
+expect((await zeile.innerText()).includes('als ein PDF'), 'Senden: «als ein PDF» fehlt: ' + (await zeile.innerText()));
+await page.getByRole('button', { name: 'Foto-Optionen' }).click();
+await page.getByRole('button', { name: 'Einzeln', exact: true }).click();
 expect((await zeile.innerText()).replace(/\s+/g, ' ').includes('ergibt mit dem Protokoll 2 Mails (höchstens 10 Dateien auf einmal)'), 'Senden: kein Hinweis vor dem Häkchen: ' + (await zeile.innerText()));
 await zeile.locator('input').check();
 await page.getByRole('button', { name: /Senden · Teil 1 von 2/ }).waitFor();

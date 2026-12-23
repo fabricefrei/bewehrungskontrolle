@@ -7,8 +7,8 @@ import { db } from '../data/db';
 import { dateiName } from '../data/editor';
 import { MASSNAHMEN } from '../data/catalog';
 import type { FotoDatei, Kontrolle, Projekt, Settings } from '../data/model';
-import { alsGesichertMarkieren, fotoDateien, fotosVon, fotosZip } from './fotos';
-import { protokollPdf } from '../pdf';
+import { alsGesichertMarkieren, fotoDateien, fotoPdfName, fotosVon, fotosZip, mailGrenze } from './fotos';
+import { fotoPdf, protokollPdf } from '../pdf';
 import { fmtDatum } from './format';
 import { herunterladen, kannTeilen, kopieren, teilen } from './share';
 
@@ -23,8 +23,8 @@ export function mailBetreff(k: Kontrolle, p?: Projekt): string {
   return ['Baukontrolle ' + (p?.name ?? ''), [p?.objOn ? k.objekt : '', k.bauteil].filter(Boolean).join(' '), fmtDatum(k.datum)].filter(Boolean).join(' – ');
 }
 
-/** fotos: Anzahl Fotos im Anhang; teil: z.B. [1, 2] für «Teil 1 von 2» */
-export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number; teil?: [number, number] } = { pdf: true }): string {
+/** fotos: Anzahl Fotos einzeln im Anhang; fotoPdfs: Dateinamen der Foto-PDF; teil: z.B. [1, 2] für «Teil 1 von 2» */
+export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: number; fotoPdfs?: string[]; teil?: [number, number] } = { pdf: true }): string {
   const erg =
     k.ergebnis === 'gruen'
       ? 'Stichprobenartig kontrolliert, i.O.'
@@ -36,27 +36,29 @@ export function mailText(k: Kontrolle, p?: Projekt, o: { pdf?: boolean; fotos?: 
     'Ergebnis: ' + erg,
     '',
     ...(o.pdf !== false ? ['PDF im Anhang: ' + dateiName(k, p)] : []),
+    ...(o.fotoPdfs ?? []).map((n) => 'Fotos im Anhang: ' + n),
     ...(o.fotos ? [(o.fotos === 1 ? '1 Foto' : o.fotos + ' Fotos') + ' im Anhang'] : []),
   ].join('\n');
 }
 
-/** Dateien in Pakete aufteilen, die sich in einem Vorgang teilen lassen (Anzahl und Grösse begrenzt) */
-export function pakete(dateien: File[], maxDateien = MAX_DATEIEN, maxBytes = MAX_BYTES): File[][] {
-  const out: File[][] = [];
-  let cur: File[] = [];
-  let bytes = 0;
-  for (const f of dateien) {
-    if (cur.length && (cur.length >= maxDateien || bytes + f.size > maxBytes)) {
-      out.push(cur);
-      cur = [];
+/** Der Reihe nach in Gruppen aufteilen: begrenzte Anzahl und Grösse pro Gruppe, mindestens ein Eintrag. vorab: was in der ersten Gruppe schon belegt ist. */
+function gruppieren<T>(xs: T[], groesse: (x: T) => number, maxAnzahl: number, maxBytes: number, vorab = 0): T[][] {
+  const out: T[][] = [];
+  let bytes = vorab;
+  for (const x of xs) {
+    const cur = out[out.length - 1];
+    if (!cur) out.push([x]);
+    else if (cur.length >= maxAnzahl || bytes + groesse(x) > maxBytes) {
+      out.push([x]);
       bytes = 0;
-    }
-    cur.push(f);
-    bytes += f.size;
+    } else cur.push(x);
+    bytes += groesse(x);
   }
-  if (cur.length) out.push(cur);
   return out;
 }
+
+/** Dateien in Pakete aufteilen, die sich in einem Vorgang teilen lassen (Anzahl und Grösse begrenzt) */
+export const pakete = (dateien: File[], maxDateien = MAX_DATEIEN, maxBytes = MAX_BYTES): File[][] => gruppieren(dateien, (f) => f.size, maxDateien, maxBytes);
 
 /**
  * Gehen die Fotos auf diesem Gerät einzeln mit? (Ja, sobald es ein Teilen-Menü hat; nur beim Herunterladen am PC gibt es ein ZIP.)
@@ -67,11 +69,14 @@ export const fotosEinzeln = () => kannTeilen([new File(['%PDF'], 'Protokoll.pdf'
 /** In wie vielen Teilen das Protokoll mit so vielen Fotos gesendet wird (nach Anzahl Dateien; grosse Fotos können mehr Teile ergeben) */
 export const teileFuer = (fotos: number, pdf = true) => Math.max(1, Math.ceil((fotos + (pdf ? 1 : 0)) / MAX_DATEIEN));
 
-/** Was mitgeht: das Protokoll und/oder Fotos (Original oder komprimiert) */
+/** Wie die Fotos mitgehen: zusammen als ein PDF (Standard) oder als einzelne Bilder, beides verkleinert, oder einzeln als unveränderte Originale */
+export type FotoForm = 'pdf' | 'einzeln' | 'original';
+
+/** Was mitgeht: das Protokoll und/oder Fotos */
 export interface Auswahl {
   pdf: boolean;
   fotos: FotoDatei[];
-  original: boolean;
+  form: FotoForm;
 }
 
 /**
@@ -81,16 +86,43 @@ export interface Auswahl {
 export interface Sendung {
   teile: File[][];
   teilbar: boolean;
+  protokoll?: File; // welche der Dateien das Protokoll ist (auch die Fotos können ein PDF sein)
+  nichtImPdf: number; // Fotos, die sich nicht lesen lassen: sie gehen einzeln mit, nicht im Foto-PDF
+}
+
+/** Verkleinerte Fotos sind immer JPEG. Was der Browser nicht lesen konnte, liegt noch im Original vor und kommt nicht ins PDF. */
+const verkleinert = (f: FotoDatei, komprimiert: Record<string, Blob>) => !!komprimiert[f.id] && komprimiert[f.id] !== f.blob;
+
+/**
+ * Fotos als PDF. Sind sie zusammen grösser als maxBytes, werden es mehrere PDF (eines pro Mail); die Fotos bleiben durchgehend nummeriert.
+ * Reserve von 0.6 MB für das Logo im Kopf (Einstellungen: höchstens 500 KB) und den Text.
+ */
+async function fotoPdfs(k: Kontrolle, p: Projekt | undefined, s: Settings, fotos: FotoDatei[], alle: FotoDatei[], komprimiert: Record<string, Blob>, maxBytes: number, vorab: number): Promise<File[]> {
+  const gruppen = gruppieren(fotos, (f) => komprimiert[f.id].size + 1000, Infinity, maxBytes - 600_000, vorab);
+  const out: File[] = [];
+  for (const [i, g] of gruppen.entries()) {
+    const bilder = await Promise.all(g.map(async (f) => ({ jpeg: new Uint8Array(await komprimiert[f.id].arrayBuffer()), nr: alle.indexOf(f) + 1, at: f.at })));
+    out.push(await fotoPdf(k, p, s, bilder, fotoPdfName(k, p, [i + 1, gruppen.length])));
+  }
+  return out;
 }
 
 /** Dateien bereitstellen. «komprimiert»: verkleinerte Fotos nach Foto-ID (siehe fotoDateien). */
-export async function sendungVorbereiten(k: Kontrolle, p: Projekt | undefined, a: Auswahl, pdf: File | undefined, komprimiert: Record<string, Blob>): Promise<Sendung> {
+export async function sendungVorbereiten(k: Kontrolle, p: Projekt | undefined, s: Settings, a: Auswahl, pdf: File | undefined, komprimiert: Record<string, Blob>): Promise<Sendung> {
   const pdfs = a.pdf && pdf ? [pdf] : [];
-  const bilder = fotoDateien(a.fotos, k, p, a.original, komprimiert);
-  const teilbar = kannTeilen([...pdfs, ...bilder].slice(0, 1));
+  const dateien = fotoDateien(a.fotos, k, p, a.form === 'original', komprimiert);
+  const teilbar = kannTeilen([...pdfs, ...dateien].slice(0, 1));
+  const imPdf = a.form === 'pdf' ? a.fotos.filter((f) => verkleinert(f, komprimiert)) : [];
+  const bilder = dateien.filter((_, i) => !imPdf.includes(a.fotos[i]));
+  // Foto-PDF so aufteilen, dass jede Mail unter der Mail-Grenze bleibt (Einstellungen); am PC eine einzige Datei zum Herunterladen
+  const maxMail = Math.min(mailGrenze(s) * 1_000_000, MAX_BYTES);
+  const fotoTeile = imPdf.length ? await fotoPdfs(k, p, s, imPdf, a.fotos, komprimiert, teilbar ? maxMail : Infinity, pdfs[0]?.size ?? 0) : [];
+  const rest = { protokoll: a.pdf ? pdf : undefined, nichtImPdf: a.form === 'pdf' ? bilder.length : 0 };
   // Geteilt werden die Fotos immer einzeln (Chrome lehnt ZIP ab); ein ZIP gibt es nur zum Herunterladen am PC
-  if (teilbar) return { teile: pakete([...pdfs, ...bilder]), teilbar };
-  return { teile: [bilder.length ? [...pdfs, await fotosZip(bilder, k, p)] : pdfs], teilbar };
+  if (teilbar && fotoTeile.length) return { teile: [[...pdfs, fotoTeile[0]], ...fotoTeile.slice(1).map((f) => [f]), ...pakete(bilder)], teilbar, ...rest };
+  if (teilbar) return { teile: pakete([...pdfs, ...bilder]), teilbar, ...rest };
+  pdfs.push(...fotoTeile);
+  return { teile: [bilder.length ? [...pdfs, await fotosZip(bilder, k, p)] : pdfs], teilbar, ...rest };
 }
 
 export type TeilErgebnis = 'shared' | 'cancelled' | 'failed' | 'downloaded';
@@ -113,11 +145,12 @@ export async function sendeTeil(k: Kontrolle, p: Projekt | undefined, s: Setting
     return 'downloaded';
   }
   const n = sendung.teile.length;
-  const mitPdf = dateien.some((f) => f.type === 'application/pdf');
-  const fotos = dateien.length - (mitPdf ? 1 : 0);
+  const mitPdf = !!sendung.protokoll && dateien.includes(sendung.protokoll);
+  const fotoPdfs = dateien.filter((f) => f.type === 'application/pdf' && f !== sendung.protokoll).map((f) => f.name);
+  const fotos = dateien.length - (mitPdf ? 1 : 0) - fotoPdfs.length;
   const kopiert = s.email ? await kopieren(s.email) : false;
   if (kopiert) toast('Adresse kopiert – im Mailprogramm einfügen');
-  const r = await teilen(dateien, mailBetreff(k, p) + (n > 1 ? ` (${teil + 1}/${n})` : ''), mailText(k, p, { pdf: mitPdf, fotos, ...(n > 1 ? { teil: [teil + 1, n] as [number, number] } : {}) }));
+  const r = await teilen(dateien, mailBetreff(k, p) + (n > 1 ? ` (${teil + 1}/${n})` : ''), mailText(k, p, { pdf: mitPdf, fotos, fotoPdfs, ...(n > 1 ? { teil: [teil + 1, n] as [number, number] } : {}) }));
   if (r === 'failed') toast('Teilen hat nicht geklappt. Nochmals auf «Senden» tippen.');
   if (r !== 'shared') return r;
   if (mitPdf) await db.kontrollen.update(k.id, { sentAt: Date.now(), spaeter: undefined });
@@ -139,7 +172,7 @@ export async function nichtGesendet(k: Kontrolle) {
 
 /** Nur das Protokoll teilen (z.B. aus der PDF-Vorschau). Das PDF ist schnell erzeugt, das reicht innerhalb der Frist des Browsers. */
 export async function sendeProtokoll(k: Kontrolle, p: Projekt | undefined, s: Settings, toast: (t: string) => void): Promise<boolean> {
-  const a: Auswahl = { pdf: true, fotos: [], original: false };
-  const sendung = await sendungVorbereiten(k, p, a, await protokollPdf(k, p, s), {});
+  const a: Auswahl = { pdf: true, fotos: [], form: 'pdf' };
+  const sendung = await sendungVorbereiten(k, p, s, a, await protokollPdf(k, p, s), {});
   return (await sendeTeil(k, p, s, toast, a, sendung, 0)) === 'shared';
 }
